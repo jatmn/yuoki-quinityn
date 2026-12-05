@@ -523,8 +523,11 @@ script.on_event(defines.events.on_tick, function(event)
     check(assembler_position, "free space for the low density structure assembler")
     local structure_assembler =
       surface.create_entity({ name = "assembling-machine-2", position = assembler_position, force = force })
+    check(structure_assembler, "low density structure assembler created")
+    structure_assembler.set_recipe(structure_recipe)
+    local selected_recipe = structure_assembler.get_recipe()
     check(
-      structure_assembler and structure_assembler.set_recipe(structure_recipe),
+      selected_recipe and selected_recipe.name == structure_recipe,
       "assembler selects the local low density structure recipe"
     )
     local structure_modules = structure_assembler.get_module_inventory()
