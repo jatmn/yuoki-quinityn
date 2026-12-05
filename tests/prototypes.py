@@ -1237,7 +1237,7 @@ assert science['energy_required']==5
 assert science['categories']==['quinityn-science']
 assert science['surface_conditions']==[{'property':'quinityn-industry','min':1,'max':1}]
 for name in ['quinityn-hand-sort','quinityn-iron','quinityn-copper','quinityn-carbon','quinityn-stone','quinityn-timber',
- 'quinityn-burner-separator','quinityn-water','quinityn-technic-sign','quinityn-low-density-structure',
+ 'quinityn-burner-separator','quinityn-water','quinityn-technic-sign',
  'quinityn-foundation','quinityn-stone-to-uc','quinityn-wood-to-uc',
  'quinityn-uc-to-coal','quinityn-uc-to-iron','quinityn-uc-to-copper']:
  assert R[name].get('allow_productivity',False) is False,name

@@ -515,8 +515,30 @@ script.on_event(defines.events.on_tick, function(event)
     force.technologies["quinityn-oil-processing"].researched = true
     progression.research({ research = force.technologies["quinityn-oil-processing"] })
     check(force.technologies["oil-processing"].researched, "local crude-oil milestone grants oil processing")
-    -- Fixture verifies actual native rocket construction/launch on this surface.
     force.technologies["rocket-silo"].researched = true
+    force.technologies["quinityn-orbital"].researched = true
+    local structure_recipe = "quinityn-low-density-structure"
+    check(force.recipes[structure_recipe].enabled, "Orbital manufacturing unlocks Durotal low density structures")
+    local assembler_position = surface.find_non_colliding_position("assembling-machine-2", { 0, 0 }, 32, 1)
+    check(assembler_position, "free space for the low density structure assembler")
+    local structure_assembler =
+      surface.create_entity({ name = "assembling-machine-2", position = assembler_position, force = force })
+    check(
+      structure_assembler and structure_assembler.set_recipe(structure_recipe),
+      "assembler selects the local low density structure recipe"
+    )
+    local structure_modules = structure_assembler.get_module_inventory()
+    local productivity_count = structure_modules.insert({ name = "productivity-module", count = 1 })
+    local quality_count = structure_modules.insert({ name = "quality-module", count = 1 })
+    check(
+      productivity_count == 1 and quality_count == 1,
+      ("local low density structure recipe accepts both modules (productivity=%d, quality=%d)"):format(
+        productivity_count,
+        quality_count
+      )
+    )
+    structure_assembler.destroy()
+    -- Fixture verifies actual native rocket construction/launch on this surface.
     storage.silo = surface.create_entity({ name = "rocket-silo", position = { -5, 40 }, force = force })
     check(storage.silo and storage.silo.valid, "rocket silo can be placed on Quinityn")
     for _, n in ipairs({ "rocket-fuel", "low-density-structure", "processing-unit" }) do
