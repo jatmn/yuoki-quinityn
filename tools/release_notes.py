@@ -3,8 +3,10 @@
 import argparse
 from datetime import date
 import json
+import os
 from pathlib import Path
 import re
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 SEPARATOR = '-' * 99 + '\n'
@@ -72,18 +74,40 @@ def next_patch(version):
     return f'{major}.{minor}.{patch + 1}'
 
 
-def render(history, version, notes, release_date=None):
+def render(history, version, notes, *, development=True):
     header = SEPARATOR + f'Version: {version}\n'
-    if release_date is not None:
-        header += f'Date: {release_date}\n'
-        if not notes:
-            notes = '  Info:\n    - No player-facing changes.\n'
-    else:
+    if development:
         header += '  Info:\n    - Development snapshot; see its GitHub release for build details.\n'
+    elif not notes:
+        notes = '  Info:\n    - No player-facing changes.\n'
     return header + notes + history
 
 
-def finalize(root, day, notes_from=None):
+def with_merge_date(history, commit=None):
+    """Date the latest undated section from the release PR that produced it."""
+    version_line, body = history.removeprefix(SEPARATOR).split('\n', 1)
+    if body.startswith('Date: '):
+        return history
+    version = version_line.removeprefix('Version: ')
+    repo = os.environ['GITHUB_REPOSITORY']
+    if commit is None:
+        commit = subprocess.check_output([
+            'gh', 'api', f'repos/{repo}/commits/refs/tags/v{version}', '--jq', '.sha',
+        ], text=True).strip()
+    merged = subprocess.check_output([
+        'gh', 'api', f'repos/{repo}/commits/{commit}/pulls', '--paginate', '--jq',
+        '.[] | select(.base.ref == "main" and .head.ref == "release-please--branches--main"'
+        ' and .head.repo.full_name == .base.repo.full_name and .merged_at != null)'
+        ' | [.merge_commit_sha, .merged_at] | @tsv',
+    ], text=True)
+    dates = [row.split('\t', 1)[1] for row in merged.splitlines() if row.startswith(commit + '\t')]
+    if len(dates) != 1:
+        raise ValueError(f'Could not identify the merged release PR for v{version} ({commit})')
+    day = date.fromisoformat(dates[0][:10]).isoformat()
+    return SEPARATOR + version_line + f'\nDate: {day}\n' + body
+
+
+def finalize(root, notes_from=None):
     # Share the archive's grammar without a module import cycle.
     from validate_package import validate_changelog
 
@@ -97,7 +121,7 @@ def finalize(root, day, notes_from=None):
         return
     history = current if notes_from is None else released_history(notes_from)
     notes = collect_notes(pending if notes_from is None else note_files(notes_from))
-    result = render(history, version, notes, release_date=date.fromisoformat(day).isoformat())
+    result = render(with_merge_date(history), version, notes, development=False)
     validate_changelog(result, version)
     path.write_text(result, encoding='utf-8')
     for fragment in pending:
@@ -106,7 +130,16 @@ def finalize(root, day, notes_from=None):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--date', required=True, help='Release preparation date in UTC (YYYY-MM-DD)')
-    parser.add_argument('--notes-from', type=Path, help='Trusted main checkout snapshot with history and note files')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--notes-from', type=Path, help='Trusted main checkout snapshot with history and note files')
+    mode.add_argument('--stamp-merge-date', type=Path, metavar='CHANGELOG',
+                      help='Fill the latest undated section from the tagged release PR merge')
     args = parser.parse_args()
-    finalize(ROOT, args.date, args.notes_from)
+    if args.stamp_merge_date is None:
+        finalize(ROOT, args.notes_from)
+    else:
+        history = args.stamp_merge_date.read_text(encoding='utf-8')
+        commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+        dated = with_merge_date(history, commit)
+        if dated != history:
+            args.stamp_merge_date.write_text(dated, encoding='utf-8')

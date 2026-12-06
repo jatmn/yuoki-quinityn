@@ -88,15 +88,14 @@ jobs:
           EXPECT_RELEASE_PR: ${{ steps.release.outputs.prs_created == 'true' }}
         run: |
           branch=release-please--branches--main
-          release_pr() {
+          pr_head() {
             gh pr list --base main --head "$branch" --state open \
-              --json headRefOid,createdAt,isCrossRepository \
-              --jq '[.[] | select(.isCrossRepository == false)][0] // empty | [.headRefOid, .createdAt[0:10]] | @tsv'
+              --json headRefOid,isCrossRepository \
+              --jq '[.[] | select(.isCrossRepository == false)][0].headRefOid // empty'
           }
           for attempt in {1..12}; do
-            pr="$(release_pr)"
-            if [ -n "$pr" ]; then
-              IFS=$'\t' read -r head day <<< "$pr"
+            head="$(pr_head)"
+            if [ -n "$head" ]; then
               if git fetch --no-tags origin "refs/heads/$branch" &&
                  [ "$(git rev-parse FETCH_HEAD)" = "$head" ]; then
                 break
@@ -140,7 +139,7 @@ jobs:
             cp -a -- changelog/unreleased "$notes/changelog/"
           fi
           git checkout -B "$branch" "$head"
-          python3 tools/release_notes.py --date "$day" --notes-from "$notes"
+          python3 tools/release_notes.py --notes-from "$notes"
           python3 tools/package.py
           python3 tools/validate_package.py --tag "v$(cat .github/version.txt)"
           if git diff --quiet -- changelog.txt changelog/unreleased; then exit 0; fi
@@ -161,6 +160,7 @@ jobs:
        (github.event_name == 'workflow_dispatch' && inputs.tag != ''))
     permissions:
       contents: write
+      pull-requests: read
     uses: ./.github/workflows/publish.yml
     with:
       tag: ${{ inputs.tag || needs.release.outputs.tag }}
