@@ -243,6 +243,9 @@ recipe(
   15
 )
 with_product_group("quinityn-low-density-structure")
+local low_density_structure = data.raw.recipe["quinityn-low-density-structure"]
+low_density_structure.allow_productivity = true
+low_density_structure.allow_quality = true
 recipe(
   "quinityn-processing-unit",
   { item("y-chip-2", 2), item("y-conductive-wire-1", 4), fluid("sulfuric-acid", 5) },
