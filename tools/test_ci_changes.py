@@ -25,8 +25,8 @@ REPEATED_STEPS = {('lua.yml', 'Select Lua files for this event'): 2}
 # Player guide and validation record quote the prototype test's chapter count.
 GUIDE_CHAPTER_COUNTS = (
     ('tests/prototypes.py', re.compile(r'assert len\(tips\)\s*==\s*(\d+)')),
-    ('docs/guides/progression.md', re.compile(r'\*\*(\d+) Tips and Tricks chapters\*\*')),
-    ('docs/contributing/validation.md', re.compile(r'(\d+) native guide entries')),
+    ('docs/guides/progression.md', re.compile(r'\*\*(\d+)\s+Tips\s+and\s+Tricks\s+chapters\*\*')),
+    ('docs/contributing/validation.md', re.compile(r'(\d+)\s+native\s+guide\s+entries')),
 )
 
 
@@ -284,6 +284,25 @@ class RoutingTests(unittest.TestCase):
 class GuideChapterCountTests(unittest.TestCase):
     def test_guide_chapter_counts_match(self):
         guide_chapter_counts(ROUTER.parents[1])
+
+    def test_wrapped_guide_sentence_still_counts(self):
+        root = ROUTER.parents[1]
+        count = guide_chapter_counts(root)
+        with tempfile.TemporaryDirectory() as directory:
+            copy = Path(directory)
+            for path, _pattern in GUIDE_CHAPTER_COUNTS:
+                dest = copy / path
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text((root / path).read_text())
+            guide = copy / 'docs/guides/progression.md'
+            needle = f'**{count} Tips and Tricks chapters**'
+            wrapped = guide.read_text().replace(needle, f'**{count} Tips and Tricks\nchapters**', 1)
+            self.assertIn(f'**{count} Tips and Tricks\nchapters**', wrapped)
+            guide.write_text(wrapped)
+            self.assertEqual(guide_chapter_counts(copy), count)
+            guide.write_text(wrapped.replace(f'**{count}', f'**{count - 1}', 1))
+            with self.assertRaises(AssertionError):
+                guide_chapter_counts(copy)
 
 
 if __name__ == '__main__':
