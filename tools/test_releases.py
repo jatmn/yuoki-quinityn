@@ -15,7 +15,7 @@ from unittest.mock import patch
 import zipfile
 
 import publish_mod
-from release_notes import split_pending
+from release_notes import NOTES
 import validate_package
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,8 +30,9 @@ class ReleaseTests(unittest.TestCase):
         # Stable/upload tests need the last released state even when this suite
         # runs on an ordinary PR containing pending notes. The lifecycle test
         # explicitly adds contributions and exercises their real package path.
-        notes = self.root / 'changelog.txt'
-        notes.write_text(split_pending(notes.read_text())[1])
+        notes = self.root / NOTES
+        if notes.is_dir():
+            shutil.rmtree(notes)
         subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
         subprocess.run(['git', 'add', '.'], cwd=self.root, check=True)
         self.out = self.root / 'build/dist'
@@ -45,6 +46,14 @@ class ReleaseTests(unittest.TestCase):
     def build(self, *args):
         subprocess.run([sys.executable, 'tools/package.py', *args],
                        cwd=self.root, check=True, capture_output=True)
+
+    def bump(self, version):
+        info = self.root / 'info.json'
+        data = json.loads(info.read_text())
+        data['version'] = version
+        info.write_text(json.dumps(data))
+        (self.root / '.github/version.txt').write_text(version + '\n')
+        (self.root / '.github/release-please-manifest.json').write_text(json.dumps({'.': version}))
 
     def test_stable_and_nightly_are_installable_and_leave_sources_unchanged(self):
         originals = {name: (self.root / name).read_bytes()
@@ -235,82 +244,68 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn(self.archive.read_bytes(), request.data)
         self.assertIn(b'name="license"\r\n\r\ncustom_123\r\n', request.data)
 
-    def test_per_pr_notes_survive_nightly_release_refresh_and_next_cycle(self):
-        notes = self.root / 'changelog.txt'
-        history = notes.read_text()
-        pending = '-' * 99 + '\nVersion: Unreleased\n  Bugfixes:\n    - Fixed landing.\n'
-        notes.write_text(pending + history)
-        self.build('--nightly')
-        validate_package.validate(self.out, nightly=True)
+    def test_separate_pr_notes_are_combined_in_development_and_nightly_zips(self):
+        notes = self.root / NOTES
+        notes.mkdir(parents=True)
+        first = notes / 'a-landing.txt'
+        first.write_text('  Bugfixes:\n    - Fixed landing.\n      Saves keep their progress.\n')
+        second = notes / 'b-conversion.txt'
+        second.write_text('  Features:\n    - New conversion.\n  Bugfixes:\n    - Fixed water.\n')
+        subprocess.run(['git', 'add', '--', str(NOTES)], cwd=self.root, check=True)
+        changelog = self.root / 'changelog.txt'
+        history = changelog.read_bytes()
+        info = (self.root / 'info.json').read_bytes()
         major, minor, patch_number = map(int, self.version.split('.'))
         upcoming = f'{major}.{minor}.{patch_number + 1}'
         archive_path = self.out / f'yuoki-quinityn_{upcoming}.zip'
-        with zipfile.ZipFile(archive_path) as archive:
-            content = archive.read(f'yuoki-quinityn_{upcoming}/changelog.txt').decode()
-            self.assertIn('Fixed landing.', content)
-            self.assertNotIn('Unreleased', content)
-            self.assertTrue(content.endswith(history))
-        self.assertEqual(notes.read_text(), pending + history)
-        # A regular development package is also loadable before the bot bumps info.json.
-        self.build()
-        validate_package.validate(self.out)
-        with self.assertRaises(ValueError):
+        expected = (
+            f"{'-' * 99}\nVersion: {upcoming}\n"
+            '  Info:\n    - Development snapshot; see its GitHub release for build details.\n'
+            '  Features:\n    - New conversion.\n'
+            '  Bugfixes:\n    - Fixed landing.\n      Saves keep their progress.\n    - Fixed water.\n'
+        ).encode()
+        for nightly in (False, True):
+            with self.subTest(nightly=nightly):
+                self.build(*(['--nightly'] if nightly else []))
+                validate_package.validate(self.out, nightly=nightly)
+                with zipfile.ZipFile(archive_path) as archive:
+                    self.assertEqual(archive.read(f'yuoki-quinityn_{upcoming}/changelog.txt'), expected + history)
+                    self.assertFalse(any('/changelog/unreleased/' in name for name in archive.namelist()))
+        self.assertEqual(changelog.read_bytes(), history)
+        self.assertEqual((self.root / 'info.json').read_bytes(), info)
+        self.assertEqual(sorted(notes.iterdir()), [first, second])
+        with self.assertRaisesRegex(ValueError, 'finalize pending player notes'):
             validate_package.validate(self.out, tag='v' + upcoming)
 
-        def set_version(version):
-            info = self.root / 'info.json'
-            data = json.loads(info.read_text())
-            data['version'] = version
-            info.write_text(json.dumps(data))
-            (self.root / '.github/version.txt').write_text(version + '\n')
-            (self.root / '.github/release-please-manifest.json').write_text(json.dumps({'.': version}))
-
-        def prepare():
-            subprocess.run([sys.executable, 'tools/release_notes.py', '--date', '2026-10-08'],
-                           cwd=self.root, check=True, capture_output=True)
-
-        set_version(upcoming)  # Release Please owns these version updates.
-        prepare()
-        first = notes.read_text()
-        prepare()
-        self.assertEqual(notes.read_text(), first)
-        # Another normal PR lands; the bot rebuilds its branch from the updated main.
-        pending += '    - Fixed a second issue.\n'
-        notes.write_text(pending + history)
-        prepare()
-        released = notes.read_text()
-        self.assertTrue(released.startswith('-' * 99 + f'\nVersion: {upcoming}\nDate: 2026-10-08\n'))
-        self.assertIn('Fixed landing.', released)
-        self.assertIn('Fixed a second issue.', released)
-        self.assertTrue(released.endswith(history))
-        self.build()
-        validate_package.validate(self.out, tag='v' + upcoming)
-        stable_bytes = archive_path.read_bytes()
-        self.build()
-        self.assertEqual(archive_path.read_bytes(), stable_bytes)
-        # The next contribution opens a fresh pending section, preserving released history.
-        notes.write_text('-' * 99 + '\nVersion: Unreleased\n  Changes:\n    - Next cycle.\n' + released)
-        self.build('--nightly')
-        validate_package.validate(self.out, nightly=True)
-        following = f'{major}.{minor}.{patch_number + 2}'
-        with zipfile.ZipFile(self.out / f'yuoki-quinityn_{following}.zip') as archive:
-            content = archive.read(f'yuoki-quinityn_{following}/changelog.txt').decode()
-            self.assertTrue(content.endswith(released))
-            self.assertIn('Next cycle.', content)
+    def test_invalid_or_legacy_player_notes_fail_packaging(self):
+        changelog = self.root / 'changelog.txt'
+        history = changelog.read_text()
+        changelog.write_text('-' * 99 + '\nVersion: Unreleased\n' + history)
+        with self.assertRaises(subprocess.CalledProcessError) as error:
+            self.build()
+        self.assertIn(b'Move Unreleased notes to changelog/unreleased', error.exception.stderr)
+        changelog.write_text(history)
+        notes = self.root / NOTES
+        notes.mkdir(parents=True)
+        for body in ('  Bugfixes:\n', '  Bugfixes:\n      No preceding entry.\n', 'Date: 2026-10-08\n',
+                     'Version: 0.1.4\n', '  Bugfixes:\n    - Trailing space. \n'):
+            with self.subTest(body=body):
+                (notes / 'bad.txt').write_text(body)
+                with self.assertRaises(subprocess.CalledProcessError) as error:
+                    self.build()
+                self.assertIn(b'bad.txt:', error.exception.stderr)
 
     def test_development_only_release_gets_metadata_without_ci_prose(self):
         notes = self.root / 'changelog.txt'
         history = notes.read_text()
-        info = self.root / 'info.json'
-        data = json.loads(info.read_text())
         major, minor, patch_number = map(int, self.version.split('.'))
-        data['version'] = f'{major}.{minor}.{patch_number + 1}'
-        info.write_text(json.dumps(data))
+        version = f'{major}.{minor}.{patch_number + 1}'
+        self.bump(version)
         for day in ['2026-10-08', '2026-10-09']:
             subprocess.run([sys.executable, 'tools/release_notes.py', '--date', day],
                            cwd=self.root, check=True, capture_output=True)
         content = notes.read_text()
-        validate_package.validate_changelog(content, data['version'])
+        validate_package.validate_changelog(content, version)
         self.assertIn('Date: 2026-10-08\n', content)
         self.assertIn('No player-facing changes.', content)
         self.assertTrue(content.endswith(history))
@@ -321,16 +316,18 @@ class ReleaseTests(unittest.TestCase):
 
         git('config', 'user.name', 'Release test')
         git('config', 'user.email', 'release@example.invalid')
+        notes = self.root / NOTES
+        notes.mkdir(parents=True)
+        landing = notes / 'landing.txt'
+        landing.write_text('  Bugfixes:\n    - Fixed landing.\n')
+        git('add', '--', str(NOTES))
         git('commit', '-qm', 'feat: test contribution')
         foreign_head = git('rev-parse', 'HEAD')
         info = self.root / 'info.json'
-        data = json.loads(info.read_text())
+        history = (self.root / 'changelog.txt').read_bytes()
         major, minor, patch_number = map(int, self.version.split('.'))
         version = f'{major}.{minor}.{patch_number + 1}'
-        data['version'] = version
-        info.write_text(json.dumps(data))
-        (self.root / '.github/version.txt').write_text(version + '\n')
-        (self.root / '.github/release-please-manifest.json').write_text(json.dumps({'.': version}))
+        self.bump(version)
         git('add', '.')
         git('commit', '-qm', 'chore(main): release ' + version)
         trusted_head = git('rev-parse', 'HEAD')
@@ -347,13 +344,25 @@ class ReleaseTests(unittest.TestCase):
         gh = fake_bin / 'gh'
         gh.write_text('#!/bin/sh\nprintf "%s\\n" "$TEST_PR_HEAD"\n')
         gh.chmod(0o755)
+        for name, body in [('date', 'printf "%s\\n" "$TEST_DATE"'), ('sleep', 'exit 0')]:
+            executable = fake_bin / name
+            executable.write_text('#!/bin/sh\n' + body + '\n')
+            executable.chmod(0o755)
         workflow = (self.root / '.github/workflows/release.yml').read_text()
-        section = workflow.split("      - name: Finalize the release PR's accumulated game notes\n")[1]
-        script = textwrap.dedent(section.split('        run: |\n')[1].split('\n  publish:')[0])
+        def run_action(name, main, head, day='2026-10-08', **env):
+            section = workflow.split(f'      - name: {name}\n')[1].split('\n      - ', 1)[0]
+            script = textwrap.dedent(section.split('        run: |\n')[1].split('\n  publish:')[0])
+            return subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script], cwd=self.root,
+                                  env={**os.environ, 'PATH': str(fake_bin) + os.pathsep + os.environ['PATH'],
+                                       'RUNNER_TEMP': self.temp.name, 'GITHUB_SHA': main, 'TEST_PR_HEAD': head,
+                                       'TEST_DATE': day, **env}, capture_output=True)
+
+        save = 'Save the previous release changelog before refreshing the PR'
+        finalize = 'Finalize player notes on the verified release branch'
+        git('checkout', '--detach', foreign_head)
+        run_action(save, foreign_head, '').check_returncode()
         for head, succeeds in [(foreign_head, False), (trusted_head, True)]:
-            result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script], cwd=self.root,
-                                    env={**os.environ, 'PATH': str(fake_bin) + os.pathsep + os.environ['PATH'],
-                                         'GITHUB_SHA': foreign_head, 'TEST_PR_HEAD': head}, capture_output=True)
+            result = run_action(finalize, foreign_head, head)
             self.assertEqual(result.returncode == 0, succeeds, result.stderr.decode())
             if not succeeds:
                 self.assertEqual(git('rev-parse', branch), trusted_head)
@@ -362,8 +371,69 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(published_head, git('rev-parse', 'HEAD'))
         self.assertNotEqual(published_head, trusted_head)
         validate_package.validate(self.out, tag='v' + version)
+        self.assertFalse(landing.exists())
+        changelog = self.root / 'changelog.txt'
+        self.assertIn(b'Date: 2026-10-08\n', changelog.read_bytes())
+        self.assertIn(b'Fixed landing.', changelog.read_bytes())
+        self.assertTrue(changelog.read_bytes().endswith(history))
+        # Repeating with a branch that already consumed the notes does not push a new commit.
+        git('checkout', '--detach', foreign_head)
+        run_action(save, foreign_head, published_head).check_returncode()
+        run_action(finalize, foreign_head, published_head, day='2026-10-09').check_returncode()
+        self.assertEqual(git('rev-parse', 'HEAD'), published_head)
+
+        # Main withdraws the only note. Release Please rebuilds from the new base,
+        # so the previously finalized changelog is available only in the saved snapshot.
+        git('checkout', '--detach', foreign_head)
+        git('rm', '--', str(landing.relative_to(self.root)))
+        git('commit', '-qm', 'docs: withdraw landing note')
+        refreshed_main = git('rev-parse', 'HEAD')
+        run_action(save, refreshed_main, published_head).check_returncode()
+        self.bump(version)
+        git('commit', '-qam', 'chore(main): refresh release ' + version)
+        bumped_head = git('rev-parse', 'HEAD')
+        git('push', '-q', '--force', 'origin', 'HEAD:refs/heads/' + branch)  # Local bare remote.
+        git('checkout', '--detach', refreshed_main)
+        run_action(finalize, refreshed_main, bumped_head, day='2026-10-09').check_returncode()
+        refreshed_head = git('rev-parse', 'HEAD')
+        self.assertIn(b'Date: 2026-10-08\n', changelog.read_bytes())
+        self.assertIn(b'No player-facing changes.', changelog.read_bytes())
+        self.assertNotIn(b'Fixed landing.', changelog.read_bytes()[:-len(history)])
+        self.assertTrue(changelog.read_bytes().endswith(history))
+        validate_package.validate(self.out, tag='v' + version)
+        # An untagged merged version with new fragments must fail before tagging,
+        # even though ordinary development packaging can build a snapshot from it.
+        notes.mkdir(parents=True)
+        landing.write_text('  Changes:\n    - Next release.\n')
+        check = 'Check release metadata before creating tags'
+        blocked = run_action(check, refreshed_head, '')
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn(b'must finalize pending player notes', blocked.stderr)
+        landing.unlink()
+        run_action(check, refreshed_head, '').check_returncode()
+        git('-c', 'tag.gpgSign=false', 'tag', 'v' + version)
+        git('push', '-q', 'origin', 'refs/tags/v' + version)
+        landing.write_text('  Changes:\n    - Next release.\n')
+        run_action(check, refreshed_head, '').check_returncode()
+        following = f'{major}.{minor}.{patch_number + 2}'
+        with zipfile.ZipFile(self.out / f'yuoki-quinityn_{following}.zip') as archive:
+            next_changelog = archive.read(f'yuoki-quinityn_{following}/changelog.txt')
+        self.assertIn(b'Next release.', next_changelog)
+        self.assertTrue(next_changelog.endswith(changelog.read_bytes()))
+
+        # A bot ref must not add or rewrite a note, even if its PR head matches.
+        landing.write_text('  Bugfixes:\n    - Unexpected bot note.\n')
+        git('add', '--', str(NOTES))
+        git('commit', '-qm', 'chore: add unexpected note')
+        git('push', '-q', 'origin', branch)
+        altered_head = git('rev-parse', 'HEAD')
+        git('checkout', '--detach', refreshed_main)
+        rejected = run_action(finalize, refreshed_main, altered_head)
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertEqual(git('rev-parse', 'HEAD'), refreshed_main)
         # Repository membership and matching SHA do not establish code trust.
         # A writer can amend the canonical branch after the bot creates it.
+        git('checkout', '-B', branch, refreshed_head)
         marker = Path(self.temp.name) / 'credential-read'
         tool = self.root / 'tools/release_notes.py'
         tool.write_text('import os\nfrom pathlib import Path\n'
@@ -371,33 +441,27 @@ class ReleaseTests(unittest.TestCase):
                         'raise SystemExit(1)\n')
         git('add', 'tools/release_notes.py')
         git('commit', '-qm', 'chore: replace release tool')
-        git('push', '-q', 'origin', branch)
+        git('push', '-q', '--force', 'origin', branch)  # Local bare remote.
         malicious_head = git('rev-parse', 'HEAD')
-        git('checkout', '--detach', foreign_head)
-        result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script], cwd=self.root,
-                                env={**os.environ, 'PATH': str(fake_bin) + os.pathsep + os.environ['PATH'],
-                                     'GITHUB_SHA': foreign_head, 'TEST_PR_HEAD': malicious_head,
-                                     'GH_TOKEN': 'test-canary-not-a-real-credential',
-                                     'TEST_MARKER': str(marker)}, capture_output=True)
+        git('checkout', '--detach', refreshed_main)
+        result = run_action(finalize, refreshed_main, malicious_head,
+                            GH_TOKEN='test-canary-not-a-real-credential', TEST_MARKER=str(marker))
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(marker.exists(), 'Unreviewed branch code read the release credential')
-        self.assertEqual(git('rev-parse', 'HEAD'), foreign_head)
+        self.assertEqual(git('rev-parse', 'HEAD'), refreshed_main)
         # Allowed metadata paths are data files, not links into credential or code paths.
-        git('checkout', '-B', branch, published_head)
+        git('checkout', '-B', branch, refreshed_head)
         info.unlink()
         info.symlink_to('changelog.txt')
         git('add', 'info.json')
         git('commit', '-qm', 'chore: replace metadata with a symlink')
         git('push', '-q', '--force', 'origin', branch)  # Test-owned local bare remote only.
         symlink_head = git('rev-parse', 'HEAD')
-        git('checkout', '--detach', foreign_head)
-        result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script], cwd=self.root,
-                                env={**os.environ, 'PATH': str(fake_bin) + os.pathsep + os.environ['PATH'],
-                                     'GITHUB_SHA': foreign_head, 'TEST_PR_HEAD': symlink_head},
-                                capture_output=True)
+        git('checkout', '--detach', refreshed_main)
+        result = run_action(finalize, refreshed_main, symlink_head)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(b'Release data must be a regular file: info.json', result.stderr)
-        self.assertEqual(git('rev-parse', 'HEAD'), foreign_head)
+        self.assertEqual(git('rev-parse', 'HEAD'), refreshed_main)
 
 
 class NightlyWorkflowTests(unittest.TestCase):

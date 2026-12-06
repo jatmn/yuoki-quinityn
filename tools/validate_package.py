@@ -8,7 +8,7 @@ import re
 import subprocess
 import zipfile
 from package import development_files
-from release_notes import split_pending
+from release_notes import collect_notes, note_files, released_history
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -78,12 +78,12 @@ def validate(output, nightly=False, tag=None):
     manifest = json.loads((ROOT / '.github/release-please-manifest.json').read_text())
     if manifest['.'] != info['version'] or (ROOT / '.github/version.txt').read_text().strip() != info['version']:
         raise ValueError('Release manifest, version.txt and info.json versions must match')
-    changelog = (ROOT / 'changelog.txt').read_text()
-    pending, history = split_pending(changelog)
+    history = released_history(ROOT)
+    pending = note_files(ROOT)
     validate_changelog(history, info['version'])
-    if tag is not None and pending is not None:
-        raise ValueError('Stable releases must finalize Unreleased notes before tagging')
-    overrides = development_files(info, changelog, nightly)
+    if tag is not None and pending:
+        raise ValueError('Stable releases must finalize pending player notes before tagging')
+    overrides = development_files(info, history, collect_notes(pending), nightly)
     if overrides:
         info = json.loads(overrides['info.json'])
     if tag is not None and (nightly or tag != 'v' + info['version']):
@@ -111,7 +111,7 @@ def validate(output, nightly=False, tag=None):
     expected = {
         file for file in tracked if file
         and file != 'graphics/quinityn-landscape.png'
-        and Path(file).parts[0] not in {'tests', 'tools', 'docs', 'AGENTS.md', 'CONTRIBUTING.md'}
+        and Path(file).parts[0] not in {'tests', 'tools', 'docs', 'changelog', 'AGENTS.md', 'CONTRIBUTING.md'}
         and not any(part.startswith('.') or part in {'build', '__pycache__'} for part in Path(file).parts)
     }
     required = {'info.json', 'changelog.txt', 'data.lua', 'control.lua', 'LICENSE', 'NOTICE', 'graphics/README.md'}

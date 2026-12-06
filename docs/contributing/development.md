@@ -142,11 +142,10 @@ For the addon alone:
 python3 tools/package.py
 ```
 
-Ordinary development keeps the last stable mod version. Release Please starts
-with **0.1.1**. Write player-facing notes in `changelog.txt`'s `Unreleased`
-section in each contribution PR; the release workflow assigns version/date
-headers automatically. Development packages turn pending notes into a numeric
-upcoming-patch section without changing tracked source files.
+Ordinary development keeps the last stable source version. Add player-facing
+notes in a new file under `changelog/unreleased/`. The release workflow assigns
+version and date headers. Development packages combine pending notes into a
+numeric upcoming-patch section without changing tracked source files.
 GitHub-only nightlies use the upcoming patch version and require replacing
 earlier snapshots of the same version. See [releases and nightlies](../maintainers/releases.md)
 for the version policy, credentials, publication and retries. The historical
@@ -174,6 +173,7 @@ engine validation remains local. This CI matches the other Yuoki mod repositorie
 | Python outside packaging tools, or `.ruff.toml` | Python syntax, Ruff lint and CI/release regressions; no game tests execute |
 | `tools/package.py` or `tools/validate_package.py` | Python syntax, Ruff lint, regressions and packaging |
 | `info.json`, locale, graphics, other shipped files | Metadata and package validation |
+| `changelog/unreleased/*.txt` | Player-note format and development package validation |
 | `.luacheckrc` or `.stylua.toml` | Lua checks on every tracked Lua file |
 | One validation workflow file | actionlint plus the workflow being changed |
 | Dispatcher (`ci.yml`) or `tools/ci_changes.py` | All four validation workflows |
