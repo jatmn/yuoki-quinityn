@@ -392,6 +392,8 @@ assert R['quinityn-low-density-structure']['ingredients']==[{'type':'item','name
  {'type':'item','name':'plastic-bar','amount':5}]
 assert R['quinityn-low-density-structure']['results']==[{'type':'item','name':'low-density-structure','amount':1}]
 assert R['quinityn-low-density-structure']['energy_required']==15
+assert R['quinityn-low-density-structure']['allow_productivity'] is True
+assert R['quinityn-low-density-structure']['allow_quality'] is True
 assert R['quinityn-processing-unit']['ingredients']==[{'type':'item','name':'y-chip-2','amount':2},{'type':'item','name':'y-conductive-wire-1','amount':4},
  {'type':'fluid','name':'sulfuric-acid','amount':5}]
 assert R['quinityn-processing-unit']['results']==[{'type':'item','name':'processing-unit','amount':1}]
@@ -1236,14 +1238,31 @@ assert science['results']==[{'type':'item','name':'quinityn-research-data','amou
 assert science['energy_required']==5
 assert science['categories']==['quinityn-science']
 assert science['surface_conditions']==[{'property':'quinityn-industry','min':1,'max':1}]
-for name in ['quinityn-hand-sort','quinityn-iron','quinityn-copper','quinityn-carbon','quinityn-stone','quinityn-timber',
+no_module_recipes={
+ 'quinityn-hand-sort','quinityn-iron','quinityn-copper','quinityn-carbon','quinityn-stone','quinityn-timber',
  'quinityn-burner-separator','quinityn-water','quinityn-technic-sign',
  'quinityn-foundation','quinityn-stone-to-uc','quinityn-wood-to-uc',
- 'quinityn-uc-to-coal','quinityn-uc-to-iron','quinityn-uc-to-copper']:
+ 'quinityn-uc-to-coal','quinityn-uc-to-iron','quinityn-uc-to-copper'}
+for name in sorted(no_module_recipes):
  assert R[name].get('allow_productivity',False) is False,name
+ assert R[name].get('allow_quality',False) is False,name
+# Alternate Quinityn recipes for existing vanilla products must match the base
+# recipe's productivity and quality flags instead of silently disabling modules.
+for name,recipe in R.items():
+ if not name.startswith('quinityn-') or name in no_module_recipes or name=='quinityn-research-data':
+  continue
+ if name.endswith('-recycling'):
+  continue
+ results=recipe.get('results') or []
+ if len(results)==1 and results[0]['name'] in R:
+  base=R[results[0]['name']]
+  for flag in ('allow_productivity','allow_quality'):
+   assert bool(recipe.get(flag,False)) is bool(base.get(flag,True if flag=='allow_quality' else False)), (
+    f'{name} must match {results[0]["name"]} {flag}'
+   )
 for name,slots in [('ye_fassembly1',3),('ye_fassembly2',3),('ye_fassembly_sp',2)]:
  machine=D['assembling-machine'][name]
  assert 'productivity' in machine['allowed_effects'],name
  assert 'quinityn-science' in machine['crafting_categories'],name
  assert machine['module_slots']==slots,name
-print('PASS: research data accepts productivity; Yuoki processing units accept productivity and quality')
+print('PASS: research data accepts productivity; orbital alternates match base productivity and quality')
