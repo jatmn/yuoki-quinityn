@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Regressions for CI routing and Lua selection; no game or dependency mods are loaded."""
+"""Regressions for CI routing, Lua selection and the guide-chapter count.
+
+No game or dependency mods are loaded. docs/test-results.txt is a dated run
+log, not the live chapter count, so it is not one of the sources below.
+"""
 from pathlib import Path
 import os
 import re
@@ -17,6 +21,37 @@ ROUTER = Path(__file__).with_name('ci_changes.py').resolve()
 
 # Steps that every listed job must run; each copy must stay identical, env included.
 REPEATED_STEPS = {('lua.yml', 'Select Lua files for this event'): 2}
+
+# Match the marked number in both docs so their prose can be edited freely.
+MARKED_CHAPTER_COUNT = re.compile(r'<!-- guide-chapter-count -->([0-9]+)<!-- /guide-chapter-count -->')
+GUIDE_CHAPTER_COUNTS = (
+    ('tests/prototypes.py', re.compile(r'assert len\(tips\)\s*==\s*(\d+)')),
+    ('docs/guides/progression.md', MARKED_CHAPTER_COUNT),
+    ('docs/contributing/validation.md', MARKED_CHAPTER_COUNT),
+)
+
+
+def guide_chapter_counts(root):
+    """Return the chapter count shared by the prototype test and the two docs."""
+    counts = {}
+    for path, pattern in GUIDE_CHAPTER_COUNTS:
+        found = [int(value) for value in pattern.findall((root / path).read_text())]
+        if len(found) != 1:
+            raise AssertionError(
+                f'{path}: expected one guide-chapter count, found {found}. '
+                'Use assert len(tips)==N in the prototype test and '
+                '<!-- guide-chapter-count -->N<!-- /guide-chapter-count --> in the docs.'
+            )
+        counts[path] = found[0]
+    unique = set(counts.values())
+    if len(unique) != 1:
+        detail = ', '.join(f'{path}={count}' for path, count in counts.items())
+        raise AssertionError(
+            f'Guide chapter counts diverged ({detail}). Set '
+            'docs/guides/progression.md and docs/contributing/validation.md to the '
+            'same N as assert len(tips)==N in tests/prototypes.py.'
+        )
+    return next(iter(unique))
 
 
 def workflow_block(workflow, name):
@@ -184,6 +219,8 @@ class RoutingTests(unittest.TestCase):
             (['info.json', 'locale/en/quinityn.cfg', 'graphics/new.png'], {'package'}),
             (['README.md', 'NOTICE', 'graphics/README.md'], {'package'}),
             (['docs/development.md', 'AGENTS.md', 'CONTRIBUTING.md'], set()),
+            (['docs/guides/progression.md'], {'python'}),
+            (['docs/contributing/validation.md'], {'python'}),
             (['.gitignore', '.github/CODEOWNERS', 'build/generated.txt'], set()),
             (['.luacheckrc', '.stylua.toml'], {'lua'}),
             (['.ruff.toml'], {'python'}),
@@ -243,6 +280,43 @@ class RoutingTests(unittest.TestCase):
                                     cwd=root, capture_output=True, text=True)
             self.assertNotEqual(failed.returncode, 0)
             self.assertEqual(failed.stdout, '')
+
+
+class GuideChapterCountTests(unittest.TestCase):
+    def test_guide_chapter_counts_match(self):
+        guide_chapter_counts(ROUTER.parents[1])
+
+    def test_marked_guide_counts_ignore_prose(self):
+        with tempfile.TemporaryDirectory() as directory:
+            copy = Path(directory)
+            (copy / 'tests').mkdir()
+            (copy / 'docs/guides').mkdir(parents=True)
+            (copy / 'docs/contributing').mkdir(parents=True)
+            (copy / 'tests/prototypes.py').write_text('assert len(tips)==145\n')
+            count_field = '<!-- guide-chapter-count -->145<!-- /guide-chapter-count -->'
+            guide = copy / 'docs/guides/progression.md'
+            validation = copy / 'docs/contributing/validation.md'
+            validation.write_text(f'| Guide coverage | The game has {count_field} entries. |\n')
+            for sentence in (
+                f'through **{count_field} Tips and\nTricks chapters**, which appear.\n',
+                f'through **{count_field} Tips and Tricks\nchapters**, which appear.\n',
+                f'There are {count_field} chapters in the game.\n',
+            ):
+                guide.write_text(sentence)
+                self.assertEqual(guide_chapter_counts(copy), 145)
+
+            for doc in (guide, validation):
+                original = doc.read_text()
+                for field, error in (
+                    (count_field.replace('145', '144'), 'Guide chapter counts diverged'),
+                    ('145', 'expected one guide-chapter count'),
+                    (f'{count_field} {count_field}', 'expected one guide-chapter count'),
+                ):
+                    with self.subTest(doc=doc.name, field=field):
+                        doc.write_text(original.replace(count_field, field))
+                        with self.assertRaisesRegex(AssertionError, error):
+                            guide_chapter_counts(copy)
+                doc.write_text(original)
 
 
 if __name__ == '__main__':

@@ -1,6 +1,6 @@
 # Tutorial coverage
 
-All 145 Quinityn tips have native simulations; there are no text-only exceptions.
+Every [in-game Quinityn tip](../guides/progression.md) has a native simulation.
 This mapping covers issue #24 and the merged gameplay/progression dependencies
 #25, #26 and #29–#39. IDs below omit the common `quinityn-` tip prefix.
 
@@ -199,8 +199,8 @@ results, duration and research ownership are unchanged.
 
 `tools/test.py` exports the callbacks from the engine-loaded tip prototypes.
 The existing biology fixture covers every step of its 18 stages and repeats
-the first step; the tutorial fixture runs two complete cycles of the other
-122 scenes in bounded batches. Both exercise a native save reload, with real
+the first step. The tutorial fixture runs two complete cycles of the remaining
+scenes in bounded batches. Both exercise a native save reload, with real
 recipe completion, item/fluid transport and operation checks.
 The player force must remain undiscovered and unchanged by these isolated
 demonstration forces. The native loader and localization checks cover all IDs.
