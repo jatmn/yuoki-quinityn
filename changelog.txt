@@ -1,8 +1,4 @@
 ---------------------------------------------------------------------------------------------------
-Version: Unreleased
-  Bugfixes:
-    - Allow productivity and quality modules when crafting Yuoki processing units.
----------------------------------------------------------------------------------------------------
 Version: 0.1.3
 Date: 2026-11-02
   Features:
