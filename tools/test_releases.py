@@ -346,8 +346,8 @@ class ReleaseTests(unittest.TestCase):
             #!/bin/sh
             case " $* " in
               *' --state merged '*)
-                printf '[{"title":"chore(main): release %s","mergeCommit":{"oid":"%s"},"isCrossRepository":false}]\\n' \
-                  "$TEST_VERSION" "$TEST_RELEASE_MERGE"
+                printf '[{"title":"%s","mergeCommit":{"oid":"%s"},"isCrossRepository":false}]\\n' \
+                  "$TEST_RELEASE_TITLE" "$TEST_RELEASE_MERGE"
                 ;;
               *)
                 if [ -n "$TEST_PR_HEAD" ]; then
@@ -368,7 +368,8 @@ class ReleaseTests(unittest.TestCase):
             return subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script], cwd=self.root,
                                   env={**os.environ, 'PATH': str(fake_bin) + os.pathsep + os.environ['PATH'],
                                        'RUNNER_TEMP': self.temp.name, 'MAIN_SHA': main, 'TEST_PR_HEAD': head,
-                                       'TEST_RELEASE_MERGE': merge_sha, 'TEST_VERSION': version,
+                                       'TEST_RELEASE_MERGE': merge_sha,
+                                       'TEST_RELEASE_TITLE': f'chore(main): release {version}',
                                        'GITHUB_OUTPUT': str(Path(self.temp.name) / 'outputs'), **env},
                                   capture_output=True)
 
@@ -427,6 +428,9 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotEqual(blocked.returncode, 0)
         self.assertIn(b'must finalize pending player notes', blocked.stderr)
         run_action(check, following_head, merge_sha=refreshed_head).check_returncode()
+        renamed = run_action(check, following_head, merge_sha=refreshed_head,
+                             TEST_RELEASE_TITLE=f'chore(main): release v{version}')
+        self.assertEqual(renamed.returncode, 0, renamed.stdout.decode() + renamed.stderr.decode())
         self.assertEqual(git('rev-parse', 'HEAD'), following_head)
         git('-c', 'tag.gpgSign=false', 'tag', 'v' + version, refreshed_head)
         git('push', '-q', 'origin', 'refs/tags/v' + version)

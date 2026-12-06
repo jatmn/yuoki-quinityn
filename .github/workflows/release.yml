@@ -59,9 +59,8 @@ jobs:
           esac
           # Release Please tags the merged PR, even when main already has notes for the next release.
           merge_sha="$(gh pr list --base main --head release-please--branches--main \
-            --state merged --json title,mergeCommit,isCrossRepository |
-            jq -r --arg title "chore(main): release $version" \
-              '[.[] | select(.isCrossRepository == false and .title == $title)][0].mergeCommit.oid // empty')"
+            --state merged --label 'autorelease: pending' --json mergeCommit,isCrossRepository |
+            jq -r '[.[] | select(.isCrossRepository == false)][0].mergeCommit.oid // empty')"
           if [ -z "$merge_sha" ]; then
             echo "::error::Could not identify the merged release PR for $tag."
             exit 1
