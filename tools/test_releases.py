@@ -193,6 +193,48 @@ class ReleaseTests(unittest.TestCase):
             publish_mod.publish(self.out, self.tag, 'test-key', None)
         self.assertEqual(len(cache), 2)
 
+    def test_old_tag_retry_uses_the_workflow_publisher(self):
+        def git(*args):
+            return subprocess.check_output([
+                'git', '-c', 'user.name=Release test', '-c', 'user.email=release@example.invalid',
+                '-c', 'commit.gpgSign=false', *args,
+            ], cwd=self.root, text=True).strip()
+
+        publisher = self.root / 'tools/publish_mod.py'
+        updated_publisher = publisher.read_bytes()
+        publisher.write_text("raise SystemExit('Ran the old tagged publisher')\n")
+        git('commit', '-qam', 'old release')
+        git('-c', 'tag.gpgSign=false', 'tag', self.tag)
+        publisher.write_bytes(updated_publisher)
+        git('commit', '-qam', 'updated publisher')
+        workflow_sha = git('rev-parse', 'HEAD')
+        workflow = (self.root / '.github/workflows/publish.yml').read_text()
+        git('checkout', '--quiet', '--detach', self.tag)
+        self.build()
+
+        # Run the workflow's real publisher with a stubbed listing and no live credential.
+        (Path(self.temp.name) / 'sitecustomize.py').write_text(textwrap.dedent("""\
+            import io
+            import os
+            import urllib.request
+
+            def urlopen(request, **_options):
+                if not request.full_url.startswith('https://mods.factorio.com/api/mods/yuoki-quinityn?fresh='):
+                    raise AssertionError(request.full_url)
+                return io.BytesIO(os.environ['TEST_PORTAL_LISTING'].encode())
+
+            urllib.request.urlopen = urlopen
+            """))
+        section = workflow.split('      - name: Publish to Factorio when connected\n')[1].split('\n      - ', 1)[0]
+        script = textwrap.dedent(section.split('        run: |\n')[1])
+        result = subprocess.run(
+            ['bash', '-e', '-o', 'pipefail', '-c', script], cwd=self.root, capture_output=True, text=True,
+            env={**os.environ, 'GITHUB_SHA': workflow_sha, 'TAG': self.tag, 'FACTORIO_API_KEY': 'test-key',
+                 'PYTHONPATH': self.temp.name, 'TEST_PORTAL_LISTING': json.dumps(self.portal_release())},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Portal already has this exact release', result.stdout)
+
     def test_stable_publish_dates_the_zip_from_the_tagged_merge(self):
         changelog = self.root / 'changelog.txt'
         lines = changelog.read_text().splitlines(keepends=True)
