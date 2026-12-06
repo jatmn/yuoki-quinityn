@@ -1,0 +1,2 @@
+  Bugfixes:
+    - Allow productivity and quality modules when crafting Yuoki processing units.

@@ -396,6 +396,8 @@ assert R['quinityn-processing-unit']['ingredients']==[{'type':'item','name':'y-c
  {'type':'fluid','name':'sulfuric-acid','amount':5}]
 assert R['quinityn-processing-unit']['results']==[{'type':'item','name':'processing-unit','amount':1}]
 assert R['quinityn-processing-unit']['energy_required']==10
+assert R['quinityn-processing-unit']['allow_productivity'] is True
+assert R['quinityn-processing-unit']['allow_quality'] is True
 print('PASS: recipe family grouping for science, foundation and orbital products')
 
 # UI planet badges are derived from control membership, not nonzero settings.
@@ -1236,7 +1238,7 @@ assert science['categories']==['quinityn-science']
 assert science['surface_conditions']==[{'property':'quinityn-industry','min':1,'max':1}]
 for name in ['quinityn-hand-sort','quinityn-iron','quinityn-copper','quinityn-carbon','quinityn-stone','quinityn-timber',
  'quinityn-burner-separator','quinityn-water','quinityn-technic-sign','quinityn-low-density-structure',
- 'quinityn-processing-unit','quinityn-foundation','quinityn-stone-to-uc','quinityn-wood-to-uc',
+ 'quinityn-foundation','quinityn-stone-to-uc','quinityn-wood-to-uc',
  'quinityn-uc-to-coal','quinityn-uc-to-iron','quinityn-uc-to-copper']:
  assert R[name].get('allow_productivity',False) is False,name
 for name,slots in [('ye_fassembly1',3),('ye_fassembly2',3),('ye_fassembly_sp',2)]:
@@ -1244,4 +1246,4 @@ for name,slots in [('ye_fassembly1',3),('ye_fassembly2',3),('ye_fassembly_sp',2)
  assert 'productivity' in machine['allowed_effects'],name
  assert 'quinityn-science' in machine['crafting_categories'],name
  assert machine['module_slots']==slots,name
-print('PASS: industrial research data accepts productivity; other Quinityn recipes and factory slots unchanged')
+print('PASS: research data accepts productivity; Yuoki processing units accept productivity and quality')

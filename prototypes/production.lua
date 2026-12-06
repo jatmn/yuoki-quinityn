@@ -251,6 +251,9 @@ recipe(
   10
 )
 with_product_group("quinityn-processing-unit")
+local processing_unit = data.raw.recipe["quinityn-processing-unit"]
+processing_unit.allow_productivity = true
+processing_unit.allow_quality = true
 
 -- Emergency ore dressing cannot become a competing automated ore industry.
 -- Salvage sorting stays hand-craftable and also runs in Yuoki crushers.
