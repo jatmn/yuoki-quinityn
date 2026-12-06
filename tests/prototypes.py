@@ -1258,31 +1258,38 @@ authored_alternates={
  'quinityn-low-density-structure':'low-density-structure',
  'quinityn-processing-unit':'processing-unit',
 }
-def yuoki_or_quinityn_product(name):
- return name.startswith(('quinityn-','y-','y_','yi','ye','ypfw'))
+vanilla=json.loads(Path(sys.argv[2]).read_text())
+vanilla_recipes=vanilla['recipe']
+# Stack size is required for ItemPrototype and its subclasses, such as modules and ammo.
+vanilla_products={('item',name) for prototypes in vanilla.values()
+                  for name,prototype in prototypes.items() if 'stack_size' in prototype}
+vanilla_products.update(('fluid',name) for name in vanilla['fluid'])
+def product_ids(recipe):
+ return {(p['type'],p['name']) for p in recipe.get('results') or []}
+alternate_products={}
 for name,recipe in R.items():
- if not name.startswith('quinityn-') or name in no_module_recipes or name=='quinityn-research-data':
+ if not name.startswith('quinityn-') or name in no_module_recipes:
   continue
- if name.endswith('-recycling'):
+ if 'recycling' in (recipe.get('categories') or []):
   continue
- results=recipe.get('results') or []
- if len(results)==1 and not yuoki_or_quinityn_product(results[0]['name']):
+ products=product_ids(recipe)&vanilla_products
+ if products:
   assert name in authored_alternates, (
-   name+' produces '+results[0]['name']+'; add it to authored_alternates with the vanilla recipe it must match'
+   f'{name} produces vanilla products {sorted(products)}. Add it to authored_alternates.'
   )
-def result_names(recipe):
- return [item['name'] for item in recipe.get('results') or [] if 'name' in item]
+  alternate_products[name]=products
 for name,base_name in sorted(authored_alternates.items()):
- assert base_name in R and base_name != name, name+' must name a different recipe, not '+base_name
+ assert name in alternate_products, name+' must be a Quinityn alternate with a vanilla product'
+ assert base_name in vanilla_recipes, f'{name} must name a vanilla recipe, got {base_name}'
  recipe=R[name]
- produced=result_names(recipe)
- assert len(produced)==1, name+' alternate must have one product'
- assert produced[0] in result_names(R[base_name]), (
-  name+' must name a recipe that produces '+produced[0]+', not '+base_name
+ baseline=vanilla_recipes[base_name]
+ missing=alternate_products[name]-product_ids(baseline)
+ assert not missing, (
+  f'{base_name} does not produce all vanilla products of {name}. Missing {sorted(missing)}.'
  )
  for flag in ('allow_productivity','allow_quality'):
   assert flag in recipe, name+' must set '+flag
-  assert module_flag(recipe, flag) is module_flag(R[base_name], flag), (
+  assert module_flag(recipe, flag) is module_flag(baseline, flag), (
    f'{name} must match {base_name} {flag}'
   )
 for name,slots in [('ye_fassembly1',3),('ye_fassembly2',3),('ye_fassembly_sp',2)]:
