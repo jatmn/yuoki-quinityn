@@ -83,16 +83,7 @@ def render(history, version, notes, release_date=None):
     return header + notes + history
 
 
-def preparation_date(changelog, header):
-    if not changelog.startswith(header):
-        return None
-    date_line = changelog[len(header):].split('\n', 1)[0]
-    if date_line.startswith('Date: '):
-        return date.fromisoformat(date_line[6:]).isoformat()
-    return None
-
-
-def finalize(root, day, notes_from=None, previous_changelog=''):
+def finalize(root, day, notes_from=None):
     # Share the archive's grammar without a module import cycle.
     from validate_package import validate_changelog
 
@@ -106,10 +97,7 @@ def finalize(root, day, notes_from=None, previous_changelog=''):
         return
     history = current if notes_from is None else released_history(notes_from)
     notes = collect_notes(pending if notes_from is None else note_files(notes_from))
-    prepared_on = (preparation_date(previous_changelog, header)
-                   or preparation_date(current, header)
-                   or date.fromisoformat(day).isoformat())
-    result = render(history, version, notes, release_date=prepared_on)
+    result = render(history, version, notes, release_date=date.fromisoformat(day).isoformat())
     validate_changelog(result, version)
     path.write_text(result, encoding='utf-8')
     for fragment in pending:
@@ -120,7 +108,5 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--date', required=True, help='Release preparation date in UTC (YYYY-MM-DD)')
     parser.add_argument('--notes-from', type=Path, help='Trusted main checkout snapshot with history and note files')
-    parser.add_argument('--previous-changelog', type=Path, help='Changelog before Release Please refreshed its PR')
     args = parser.parse_args()
-    previous = args.previous_changelog.read_text(encoding='utf-8') if args.previous_changelog else ''
-    finalize(ROOT, args.date, args.notes_from, previous)
+    finalize(ROOT, args.date, args.notes_from)

@@ -37,14 +37,16 @@ Stable validation requires all pending files to have been consumed.
 
 After Release Please updates the release branch’s version files, the Release
 workflow assembles main’s notes into `changelog.txt` and removes the consumed
-files from the release PR. It records the first UTC preparation date for that
-version and keeps it when main’s notes change. If there are no player notes, the
-new section says “No player-facing changes.” CI details stay in the GitHub notes.
+files from the release PR. The preparation date is the UTC day GitHub opened
+that PR, which stays fixed during refreshes and retries. If there are no player
+notes, the new section says “No player-facing changes.” CI details stay in the
+GitHub notes.
 
 Add or correct notes through normal PRs on main. The automation rebuilds the
 release PR from the latest notes. Review both changelogs and wait for `CI result`
-on the finalized head before merging. Package CI blocks the intermediate
-version bump until the new changelog section is ready and pending files are gone.
+on the finalized head with the current `main` before merging. Package CI blocks
+the intermediate version bump until the new section is ready and pending files
+are gone.
 
 ## Stable releases
 
@@ -65,7 +67,9 @@ python3 tools/package.py
 python3 tools/validate_package.py --tag "v$(cat .github/version.txt)"
 ```
 
-After the maintainer merges the release PR, Release Please tags the release.
+After the maintainer merges the release PR, the workflow validates the merged
+release commit before Release Please tags it. That commit remains the release
+source when later changes add notes for the next version.
 Publishing checks out that exact tag, validates it, and attaches only the addon
 ZIP and SHA256SUMS to GitHub. Both archive name and internal folder derive from
 the packaged info.json. Portal publication uses these same bytes. If the

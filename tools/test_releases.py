@@ -342,25 +342,38 @@ class ReleaseTests(unittest.TestCase):
         fake_bin = Path(self.temp.name) / 'bin'
         fake_bin.mkdir()
         gh = fake_bin / 'gh'
-        gh.write_text('#!/bin/sh\nprintf "%s\\n" "$TEST_PR_HEAD"\n')
+        gh.write_text(textwrap.dedent("""\
+            #!/bin/sh
+            case " $* " in
+              *' --state merged '*)
+                printf '[{"title":"chore(main): release %s","mergeCommit":{"oid":"%s"},"isCrossRepository":false}]\\n' \
+                  "$TEST_VERSION" "$TEST_RELEASE_MERGE"
+                ;;
+              *)
+                if [ -n "$TEST_PR_HEAD" ]; then
+                  printf '%s\\t%s\\n' "$TEST_PR_HEAD" '2026-10-08'
+                fi
+                ;;
+            esac
+            """))
         gh.chmod(0o755)
-        for name, body in [('date', 'printf "%s\\n" "$TEST_DATE"'), ('sleep', 'exit 0')]:
-            executable = fake_bin / name
-            executable.write_text('#!/bin/sh\n' + body + '\n')
-            executable.chmod(0o755)
+        sleep = fake_bin / 'sleep'
+        sleep.write_text('#!/bin/sh\nexit 0\n')
+        sleep.chmod(0o755)
         workflow = (self.root / '.github/workflows/release.yml').read_text()
-        def run_action(name, main, head, day='2026-10-08', **env):
+
+        def run_action(name, main, head='', merge_sha='', **env):
             section = workflow.split(f'      - name: {name}\n')[1].split('\n      - ', 1)[0]
             script = textwrap.dedent(section.split('        run: |\n')[1].split('\n  publish:')[0])
             return subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script], cwd=self.root,
                                   env={**os.environ, 'PATH': str(fake_bin) + os.pathsep + os.environ['PATH'],
-                                       'RUNNER_TEMP': self.temp.name, 'GITHUB_SHA': main, 'TEST_PR_HEAD': head,
-                                       'TEST_DATE': day, **env}, capture_output=True)
+                                       'RUNNER_TEMP': self.temp.name, 'MAIN_SHA': main, 'TEST_PR_HEAD': head,
+                                       'TEST_RELEASE_MERGE': merge_sha, 'TEST_VERSION': version,
+                                       'GITHUB_OUTPUT': str(Path(self.temp.name) / 'outputs'), **env},
+                                  capture_output=True)
 
-        save = 'Save the previous release changelog before refreshing the PR'
         finalize = 'Finalize player notes on the verified release branch'
         git('checkout', '--detach', foreign_head)
-        run_action(save, foreign_head, '').check_returncode()
         for head, succeeds in [(foreign_head, False), (trusted_head, True)]:
             result = run_action(finalize, foreign_head, head)
             self.assertEqual(result.returncode == 0, succeeds, result.stderr.decode())
@@ -378,43 +391,46 @@ class ReleaseTests(unittest.TestCase):
         self.assertTrue(changelog.read_bytes().endswith(history))
         # Repeating with a branch that already consumed the notes does not push a new commit.
         git('checkout', '--detach', foreign_head)
-        run_action(save, foreign_head, published_head).check_returncode()
-        run_action(finalize, foreign_head, published_head, day='2026-10-09').check_returncode()
+        run_action(finalize, foreign_head, published_head).check_returncode()
         self.assertEqual(git('rev-parse', 'HEAD'), published_head)
 
         # Main withdraws the only note. Release Please rebuilds from the new base,
-        # so the previously finalized changelog is available only in the saved snapshot.
+        # so the previous changelog is missing even if finalization needs a retry.
         git('checkout', '--detach', foreign_head)
         git('rm', '--', str(landing.relative_to(self.root)))
         git('commit', '-qm', 'docs: withdraw landing note')
         refreshed_main = git('rev-parse', 'HEAD')
-        run_action(save, refreshed_main, published_head).check_returncode()
         self.bump(version)
         git('commit', '-qam', 'chore(main): refresh release ' + version)
         bumped_head = git('rev-parse', 'HEAD')
         git('push', '-q', '--force', 'origin', 'HEAD:refs/heads/' + branch)  # Local bare remote.
         git('checkout', '--detach', refreshed_main)
-        run_action(finalize, refreshed_main, bumped_head, day='2026-10-09').check_returncode()
+        failed = run_action(finalize, refreshed_main, published_head)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertEqual(git('rev-parse', 'HEAD'), refreshed_main)
+        run_action(finalize, refreshed_main, bumped_head).check_returncode()
         refreshed_head = git('rev-parse', 'HEAD')
         self.assertIn(b'Date: 2026-10-08\n', changelog.read_bytes())
         self.assertIn(b'No player-facing changes.', changelog.read_bytes())
         self.assertNotIn(b'Fixed landing.', changelog.read_bytes()[:-len(history)])
         self.assertTrue(changelog.read_bytes().endswith(history))
         validate_package.validate(self.out, tag='v' + version)
-        # An untagged merged version with new fragments must fail before tagging,
-        # even though ordinary development packaging can build a snapshot from it.
+        # A later main push can contain next-cycle notes while the release's actual
+        # merge commit remains valid. A merge commit that retained a note fails.
         notes.mkdir(parents=True)
         landing.write_text('  Changes:\n    - Next release.\n')
+        git('add', '--', str(NOTES))
+        git('commit', '-qm', 'feat: land a next-cycle note')
+        following_head = git('rev-parse', 'HEAD')
         check = 'Check release metadata before creating tags'
-        blocked = run_action(check, refreshed_head, '')
+        blocked = run_action(check, following_head, merge_sha=following_head)
         self.assertNotEqual(blocked.returncode, 0)
         self.assertIn(b'must finalize pending player notes', blocked.stderr)
-        landing.unlink()
-        run_action(check, refreshed_head, '').check_returncode()
-        git('-c', 'tag.gpgSign=false', 'tag', 'v' + version)
+        run_action(check, following_head, merge_sha=refreshed_head).check_returncode()
+        self.assertEqual(git('rev-parse', 'HEAD'), following_head)
+        git('-c', 'tag.gpgSign=false', 'tag', 'v' + version, refreshed_head)
         git('push', '-q', 'origin', 'refs/tags/v' + version)
-        landing.write_text('  Changes:\n    - Next release.\n')
-        run_action(check, refreshed_head, '').check_returncode()
+        run_action(check, following_head).check_returncode()
         following = f'{major}.{minor}.{patch_number + 2}'
         with zipfile.ZipFile(self.out / f'yuoki-quinityn_{following}.zip') as archive:
             next_changelog = archive.read(f'yuoki-quinityn_{following}/changelog.txt')
@@ -422,6 +438,8 @@ class ReleaseTests(unittest.TestCase):
         self.assertTrue(next_changelog.endswith(changelog.read_bytes()))
 
         # A bot ref must not add or rewrite a note, even if its PR head matches.
+        git('checkout', branch)
+        notes.mkdir(parents=True, exist_ok=True)
         landing.write_text('  Bugfixes:\n    - Unexpected bot note.\n')
         git('add', '--', str(NOTES))
         git('commit', '-qm', 'chore: add unexpected note')

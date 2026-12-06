@@ -36,33 +36,43 @@ jobs:
           fi
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: main
+          fetch-depth: 0
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
       - name: Check release metadata before creating tags
-        run: |
-          python3 tools/package.py
-          tag="v$(cat .github/version.txt)"
-          # An untagged source version is a merged release and must already be final.
-          status=0
-          git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null || status=$?
-          case "$status" in
-            0) python3 tools/validate_package.py ;;
-            2) python3 tools/validate_package.py --tag "$tag" ;;
-            *) exit "$status" ;;
-          esac
-      - name: Save the previous release changelog before refreshing the PR
+        id: preflight
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
         run: |
-          previous="$RUNNER_TEMP/previous-player-changelog"
-          : > "$previous"
-          branch=release-please--branches--main
-          head="$(gh pr list --base main --head "$branch" --state open --json headRefOid,isCrossRepository --jq '[.[] | select(.isCrossRepository == false)] | .[0].headRefOid // empty')"
-          if [ -n "$head" ]; then
-            git fetch --no-tags origin "$head"
-            if [[ "$(git ls-tree "$head" -- changelog.txt)" == '100644 blob '* ]]; then
-              git show "$head:changelog.txt" > "$previous"
-            fi
+          main="$(git rev-parse HEAD)"
+          echo "main=$main" >> "$GITHUB_OUTPUT"
+          python3 tools/package.py
+          python3 tools/validate_package.py
+          version="$(cat .github/version.txt)"
+          tag="v$version"
+          status=0
+          git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null || status=$?
+          case "$status" in
+            0) exit 0 ;;
+            2) ;;
+            *) exit "$status" ;;
+          esac
+          # Release Please tags the merged PR, even when main already has notes for the next release.
+          merge_sha="$(gh pr list --base main --head release-please--branches--main \
+            --state merged --json title,mergeCommit,isCrossRepository |
+            jq -r --arg title "chore(main): release $version" \
+              '[.[] | select(.isCrossRepository == false and .title == $title)][0].mergeCommit.oid // empty')"
+          if [ -z "$merge_sha" ]; then
+            echo "::error::Could not identify the merged release PR for $tag."
+            exit 1
           fi
+          git merge-base --is-ancestor "$merge_sha" "$main"
+          git checkout --detach "$merge_sha"
+          output="$(mktemp -d "$RUNNER_TEMP/release-package.XXXXXX")"
+          trap 'rm -rf -- "$output"' EXIT
+          python3 tools/package.py --output "$output"
+          python3 tools/validate_package.py --output "$output" --tag "$tag"
+          git checkout --detach "$main"
       - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
         id: release
         with:
@@ -73,29 +83,33 @@ jobs:
       - name: Finalize player notes on the verified release branch
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          MAIN_SHA: ${{ steps.preflight.outputs.main }}
         run: |
           branch=release-please--branches--main
-          pr_head() {
-            gh pr list --base main --head "$branch" --state open --json headRefOid,isCrossRepository --jq '[.[] | select(.isCrossRepository == false)] | .[0].headRefOid // empty'
+          release_pr() {
+            gh pr list --base main --head "$branch" --state open \
+              --json headRefOid,createdAt,isCrossRepository \
+              --jq '[.[] | select(.isCrossRepository == false)][0] // empty | [.headRefOid, .createdAt[0:10]] | @tsv'
           }
-          head="$(pr_head)"
-          if [ -z "$head" ]; then exit 0; fi
+          pr="$(release_pr)"
+          if [ -z "$pr" ]; then exit 0; fi
           git fetch origin "refs/heads/$branch"
           for attempt in {1..12}; do
+            IFS=$'\t' read -r head day <<< "$pr"
             if [ "$(git rev-parse FETCH_HEAD)" = "$head" ]; then break; fi
             echo "Waiting for GitHub to report the refreshed PR head (attempt $attempt)"
             sleep 5
-            head="$(pr_head)"
+            pr="$(release_pr)"
           done
           test "$(git rev-parse FETCH_HEAD)" = "$head"
           # The bot branch may update release metadata and remove consumed notes.
           # All other files must match the trusted main revision before checkout.
-          git diff --quiet "$GITHUB_SHA" "$head" -- . \
+          git diff --quiet "$MAIN_SHA" "$head" -- . \
             ':(exclude)info.json' ':(exclude)changelog.txt' \
             ':(exclude).github/version.txt' \
             ':(exclude).github/release-please-manifest.json' \
             ':(exclude)docs/CHANGELOG.md' ':(exclude)changelog/unreleased'
-          git diff --quiet --no-renames --diff-filter=d "$GITHUB_SHA" "$head" -- changelog/unreleased
+          git diff --quiet --no-renames --diff-filter=d "$MAIN_SHA" "$head" -- changelog/unreleased
           for path in info.json changelog.txt .github/version.txt .github/release-please-manifest.json docs/CHANGELOG.md; do
             entry="$(git ls-tree "$head" -- "$path")"
             if [ -n "$entry" ] && [[ "$entry" != '100644 blob '* ]]; then
@@ -103,7 +117,7 @@ jobs:
               exit 1
             fi
           done
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$MAIN_SHA"
           notes="$(mktemp -d "$RUNNER_TEMP/player-notes.XXXXXX")"
           trap 'rm -rf -- "$notes"' EXIT
           cp -- changelog.txt "$notes/"
@@ -112,8 +126,7 @@ jobs:
             cp -a -- changelog/unreleased "$notes/changelog/"
           fi
           git checkout -B "$branch" "$head"
-          python3 tools/release_notes.py --date "$(date -u +%F)" --notes-from "$notes" \
-            --previous-changelog "$RUNNER_TEMP/previous-player-changelog"
+          python3 tools/release_notes.py --date "$day" --notes-from "$notes"
           python3 tools/package.py
           python3 tools/validate_package.py --tag "v$(cat .github/version.txt)"
           if git diff --quiet -- changelog.txt changelog/unreleased; then exit 0; fi
