@@ -392,6 +392,8 @@ assert R['quinityn-low-density-structure']['ingredients']==[{'type':'item','name
  {'type':'item','name':'plastic-bar','amount':5}]
 assert R['quinityn-low-density-structure']['results']==[{'type':'item','name':'low-density-structure','amount':1}]
 assert R['quinityn-low-density-structure']['energy_required']==15
+assert R['quinityn-low-density-structure']['allow_productivity'] is True
+assert R['quinityn-low-density-structure']['allow_quality'] is True
 assert R['quinityn-processing-unit']['ingredients']==[{'type':'item','name':'y-chip-2','amount':2},{'type':'item','name':'y-conductive-wire-1','amount':4},
  {'type':'fluid','name':'sulfuric-acid','amount':5}]
 assert R['quinityn-processing-unit']['results']==[{'type':'item','name':'processing-unit','amount':1}]
@@ -1236,14 +1238,63 @@ assert science['results']==[{'type':'item','name':'quinityn-research-data','amou
 assert science['energy_required']==5
 assert science['categories']==['quinityn-science']
 assert science['surface_conditions']==[{'property':'quinityn-industry','min':1,'max':1}]
-for name in ['quinityn-hand-sort','quinityn-iron','quinityn-copper','quinityn-carbon','quinityn-stone','quinityn-timber',
+no_module_recipes={
+ 'quinityn-hand-sort','quinityn-iron','quinityn-copper','quinityn-carbon','quinityn-stone','quinityn-timber',
  'quinityn-burner-separator','quinityn-water','quinityn-technic-sign',
  'quinityn-foundation','quinityn-stone-to-uc','quinityn-wood-to-uc',
- 'quinityn-uc-to-coal','quinityn-uc-to-iron','quinityn-uc-to-copper']:
- assert R[name].get('allow_productivity',False) is False,name
+ 'quinityn-uc-to-coal','quinityn-uc-to-iron','quinityn-uc-to-copper'}
+for name in sorted(no_module_recipes):
+ # A missing key is not off: quality is allowed unless allow_quality is false.
+ assert R[name].get('allow_productivity') is False, name + ' must set allow_productivity = false'
+ assert R[name].get('allow_quality') is False, name + ' must set allow_quality = false'
+def module_flag(recipe, flag):
+ """Quality defaults to allowed; productivity defaults to disabled."""
+ if flag in recipe:
+  return recipe[flag] is True
+ return flag == 'allow_quality'
+# Name the vanilla recipe each alternate must match. Looking the base up by
+# product id misses recipes such as solid-fuel-from-light-oil.
+authored_alternates={
+ 'quinityn-low-density-structure':'low-density-structure',
+ 'quinityn-processing-unit':'processing-unit',
+}
+vanilla=json.loads(Path(sys.argv[2]).read_text())
+vanilla_recipes=vanilla['recipe']
+# Stack size is required for ItemPrototype and its subclasses, such as modules and ammo.
+vanilla_products={('item',name) for prototypes in vanilla.values()
+                  for name,prototype in prototypes.items() if 'stack_size' in prototype}
+vanilla_products.update(('fluid',name) for name in vanilla['fluid'])
+def product_ids(recipe):
+ return {(p['type'],p['name']) for p in recipe.get('results') or []}
+alternate_products={}
+for name,recipe in R.items():
+ if not name.startswith('quinityn-') or name in no_module_recipes:
+  continue
+ if 'recycling' in (recipe.get('categories') or []):
+  continue
+ products=product_ids(recipe)&vanilla_products
+ if products:
+  assert name in authored_alternates, (
+   f'{name} produces vanilla products {sorted(products)}. Add it to authored_alternates.'
+  )
+  alternate_products[name]=products
+for name,base_name in sorted(authored_alternates.items()):
+ assert name in alternate_products, name+' must be a Quinityn alternate with a vanilla product'
+ assert base_name in vanilla_recipes, f'{name} must name a vanilla recipe, got {base_name}'
+ recipe=R[name]
+ baseline=vanilla_recipes[base_name]
+ missing=alternate_products[name]-product_ids(baseline)
+ assert not missing, (
+  f'{base_name} does not produce all vanilla products of {name}. Missing {sorted(missing)}.'
+ )
+ for flag in ('allow_productivity','allow_quality'):
+  assert flag in recipe, name+' must set '+flag
+  assert module_flag(recipe, flag) is module_flag(baseline, flag), (
+   f'{name} must match {base_name} {flag}'
+  )
 for name,slots in [('ye_fassembly1',3),('ye_fassembly2',3),('ye_fassembly_sp',2)]:
  machine=D['assembling-machine'][name]
  assert 'productivity' in machine['allowed_effects'],name
  assert 'quinityn-science' in machine['crafting_categories'],name
  assert machine['module_slots']==slots,name
-print('PASS: research data accepts productivity; Yuoki processing units accept productivity and quality')
+print('PASS: research data accepts productivity; orbital alternates match base productivity and quality')

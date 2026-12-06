@@ -7,7 +7,14 @@ end
 local function fluid(name, count)
   return { type = "fluid", name = name, amount = count }
 end
-local function recipe(name, ingredients, results, categories, seconds)
+local no_modules = { allow_productivity = false, allow_quality = false }
+local function recipe(name, ingredients, results, categories, seconds, modules)
+  assert(
+    type(modules) == "table"
+      and type(modules.allow_productivity) == "boolean"
+      and type(modules.allow_quality) == "boolean",
+    "recipe(" .. name .. ") requires explicit { allow_productivity = <bool>, allow_quality = <bool> }"
+  )
   local product = results[1]
   local source = data.raw[product.type][product.name] or data.raw.tool[product.name]
   data:extend({
@@ -25,8 +32,8 @@ local function recipe(name, ingredients, results, categories, seconds)
       localised_name = { "recipe-name." .. name },
       surface_conditions = { { property = "quinityn-industry", min = 1, max = 1 } },
       auto_recycle = false,
-      allow_productivity = false,
-      allow_quality = false,
+      allow_productivity = modules.allow_productivity,
+      allow_quality = modules.allow_quality,
     },
   })
 end
@@ -132,7 +139,8 @@ recipe(
   { item("quinityn-salvage", 1) },
   { item("y-res1", 2), item("y-res2", 2), item("stone", 2), item("wood", 1) },
   nil,
-  3
+  3,
+  no_modules
 )
 -- Sorting represents the input salvage, not just the first of four outputs.
 local sort = data.raw.recipe["quinityn-hand-sort"]
@@ -142,17 +150,18 @@ sort.icons = { { icon = data.raw.item["quinityn-salvage"].icon, icon_size = 256 
 sort.main_product = ""
 sort.localised_description = { "recipe-description.quinityn-hand-sort" }
 data.raw.item["quinityn-salvage"].default_import_location = "quinityn"
-recipe("quinityn-iron", { item("y-res1", 3) }, { item("iron-ore", 2) }, nil, 3)
-recipe("quinityn-copper", { item("y-res2", 3) }, { item("copper-ore", 2) }, nil, 3)
-recipe("quinityn-carbon", { item("y-res2", 2) }, { item("coal", 1) }, nil, 2)
-recipe("quinityn-stone", { item("y-res1", 2) }, { item("stone", 1) }, nil, 2)
-recipe("quinityn-timber", { item("y-res1", 2), item("y-res2", 2) }, { item("wood", 1) }, nil, 4)
+recipe("quinityn-iron", { item("y-res1", 3) }, { item("iron-ore", 2) }, nil, 3, no_modules)
+recipe("quinityn-copper", { item("y-res2", 3) }, { item("copper-ore", 2) }, nil, 3, no_modules)
+recipe("quinityn-carbon", { item("y-res2", 2) }, { item("coal", 1) }, nil, 2, no_modules)
+recipe("quinityn-stone", { item("y-res1", 2) }, { item("stone", 1) }, nil, 2, no_modules)
+recipe("quinityn-timber", { item("y-res1", 2), item("y-res2", 2) }, { item("wood", 1) }, nil, 4, no_modules)
 recipe(
   separator.name,
   { item("iron-plate", 10), item("copper-plate", 5), item("stone", 10) },
   { item(separator.name, 1) },
   nil,
-  5
+  5,
+  no_modules
 )
 with_product_group(separator.name)
 -- Separator conversions use Yuoki's atomics builder for its material-and-arrow icons.
@@ -196,22 +205,22 @@ recipe(
   { item("y-unicomp-raw", 1), item("y-refined-yres2", 1), item("y_rwtechsign", 1), item("y-pol-waste", 5) },
   { item("quinityn-research-data", 5) },
   { "quinityn-science" },
-  5
+  5,
+  { allow_productivity = true, allow_quality = false }
 )
 with_product_group("quinityn-research-data")
 data.raw.item["y-pol-waste"].localised_description = { "item-description.quinityn-flyash" }
 for _, name in ipairs({ "y-waste-condense", "y_mixedfuel2rocketfuel" }) do
   data.raw.recipe[name].localised_description = { "recipe-description.quinityn-" .. name }
 end
--- Science packs accept productivity the way other pack recipes do. Leave the helper default off.
-data.raw.recipe["quinityn-research-data"].allow_productivity = true
 -- Dedicated technical qualification: material-intensive, with no fuel/byproduct output.
 recipe(
   "quinityn-technic-sign",
   { item("y-bluegear", 12), item("y_structure_element", 8), item("y-conductive-wire-1", 20), item("y-chip-1", 4) },
   { item("y_rwtechsign", 1) },
   { "quinityn-science" },
-  30
+  30,
+  no_modules
 )
 with_product_group("quinityn-technic-sign")
 for _, name in ipairs({ "ye_fassembly1", "ye_fassembly2", "ye_fassembly_sp" }) do
@@ -240,23 +249,19 @@ recipe(
   { item("y_structure_element", 2), item("y-unicomp-raw", 5), item("plastic-bar", 5) },
   { item("low-density-structure", 1) },
   { "crafting" },
-  15
+  15,
+  { allow_productivity = true, allow_quality = true }
 )
 with_product_group("quinityn-low-density-structure")
-local low_density_structure = data.raw.recipe["quinityn-low-density-structure"]
-low_density_structure.allow_productivity = true
-low_density_structure.allow_quality = true
 recipe(
   "quinityn-processing-unit",
   { item("y-chip-2", 2), item("y-conductive-wire-1", 4), fluid("sulfuric-acid", 5) },
   { item("processing-unit", 1) },
   { "crafting-with-fluid" },
-  10
+  10,
+  { allow_productivity = true, allow_quality = true }
 )
 with_product_group("quinityn-processing-unit")
-local processing_unit = data.raw.recipe["quinityn-processing-unit"]
-processing_unit.allow_productivity = true
-processing_unit.allow_quality = true
 
 -- Emergency ore dressing cannot become a competing automated ore industry.
 -- Salvage sorting stays hand-craftable and also runs in Yuoki crushers.
@@ -292,6 +297,7 @@ recipe(
   { item("y_structure_element", 2), item("y_structure_vessel", 1), item("y-orange-stuff", 5), item("stone-brick", 10) },
   { item("quinityn-foundation", 4) },
   { "yuoki-formpress" },
-  8
+  8,
+  no_modules
 )
 with_product_group("quinityn-foundation")

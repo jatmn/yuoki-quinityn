@@ -18,16 +18,27 @@ for name,path in [('Yuoki',a.dependencies/'Yuoki'),('yi_engines',a.dependencies/
 harness=mods/'quinityn-tests';harness.mkdir(exist_ok=True)
 (harness/'info.json').write_text(json.dumps({'name':'quinityn-tests','version':'0.1.0','factorio_version':'2.1','title':'Quinityn tests','author':'jatmn','dependencies':['yuoki-quinityn']}))
 (harness/'control.lua').write_text('require("__yuoki-quinityn__/tests/runtime")\n')
-(mods/'mod-list.json').write_text(json.dumps({'mods':[{'name':n,'enabled':True} for n in ['base','space-age','elevated-rails','quality','Yuoki','yi_engines','yuoki-quinityn','quinityn-tests']]}))
+official_mods=['base','space-age','elevated-rails','quality']
+def enable_mods(directory,names):
+ (directory/'mod-list.json').write_text(json.dumps({'mods':[{'name':n,'enabled':True} for n in names]}))
+enable_mods(mods,official_mods+['Yuoki','yi_engines','yuoki-quinityn','quinityn-tests'])
 engine_data=a.factorio.parents[2]/'data'
 config=a.output/'config.ini';config.write_text('[path]\nread-data='+str(engine_data)+'\nwrite-data='+str(a.output/'runtime')+'\n')
-base=[str(a.factorio),'--config',str(config),'--mod-directory',str(mods)]
+engine=[str(a.factorio),'--config',str(config)]
+base=engine+['--mod-directory',str(mods)]
 def run(name,args,marker=None,timeout=180):
  result=subprocess.run(args,capture_output=True,text=True,timeout=timeout)
  text=result.stdout+result.stderr;(a.output/(name+'.log')).write_text(text)
  if result.returncode or 'Error Util.cpp' in text or (marker and marker not in text):
   print(text[-6000:]);raise SystemExit(name+' failed; see '+str(a.output/(name+'.log')))
  print('PASS',name)
+# Record the official prototypes before loading the add-on and its dependencies.
+vanilla_mods=a.output/'vanilla-mods';vanilla_mods.mkdir(exist_ok=True)
+enable_mods(vanilla_mods,official_mods)
+dump=a.output/'runtime/script-output/data-raw-dump.json'
+vanilla_dump=dump.with_name('vanilla-data-raw-dump.json')
+run('load-vanilla',engine+['--mod-directory',str(vanilla_mods),'--dump-data'],'Factorio initialised')
+dump.replace(vanilla_dump)
 # Each run starts from defaults; the option-off fixture persists mod-settings.dat.
 (mods/'mod-settings.dat').unlink(missing_ok=True)
 run('load',base+['--dump-data','--check-unused-prototype-data'],'Factorio initialised')
@@ -36,7 +47,6 @@ unused=[line for line in (a.output/'load.log').read_text().splitlines() if 'was 
         and line.split('Value ROOT.',1)[-1].split('.')[1].startswith('quinityn')]
 if unused:print('\n'.join(unused));raise SystemExit('unused Quinityn prototype data; see '+str(a.output/'load.log'))
 print('PASS no unused data in quinityn* prototypes')
-dump=a.output/'runtime/script-output/data-raw-dump.json'
 # Exercise the callbacks actually attached to the loaded tips, not a parallel
 # list of helper calls. Keep the exported data in the existing test-only mod.
 tips=json.loads(dump.read_text())['tips-and-tricks-item']
@@ -52,7 +62,8 @@ while ']'+delimiter+']' in callbacks:delimiter+='='
 tutorials={name.removeprefix('quinityn-'):tip['simulation'] for name,tip in tips.items()
            if name.startswith('quinityn-') and 'tutorial-demo' in tip.get('simulation',{}).get('init','')}
 for name in ['trade','prototypes','stomp_a_trons','reachability','bootstrap_budget']:
- run(name,[sys.executable,str(ROOT/'tests'/f'{name}.py'),str(dump)],'PASS')
+ args=[str(dump),str(vanilla_dump)] if name=='prototypes' else [str(dump)]
+ run(name,[sys.executable,str(ROOT/'tests'/f'{name}.py'),*args],'PASS')
 run('localization',[sys.executable,str(ROOT/'tests/localization.py'),str(dump),
   str(a.dependencies/'Yuoki'),str(a.dependencies/'yi_engines'),
   *[str(p) for p in engine_data.iterdir() if p.is_dir()]],'PASS')
