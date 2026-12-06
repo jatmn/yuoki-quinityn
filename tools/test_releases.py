@@ -347,7 +347,13 @@ class ReleaseTests(unittest.TestCase):
             #!/bin/sh
             case " $* " in
               *' --state merged '*)
-                printf '[{"title":"%s","mergeCommit":{"oid":"%s"},"isCrossRepository":false}]\\n' \
+                # The direct listing can see the merge before GitHub Search indexes it.
+                case " $* " in
+                  *' --label '*) printf '[]\\n'; exit 0 ;;
+                esac
+                printf '[{"isCrossRepository":false,"labels":[{"name":"autorelease: tagged"}]},\
+                  {"title":"%s","mergeCommit":{"oid":"%s"},"isCrossRepository":false,
+                  "labels":[{"name":"autorelease: pending"}]}]\\n' \
                   "$TEST_RELEASE_TITLE" "$TEST_RELEASE_MERGE"
                 ;;
               *)
@@ -454,7 +460,7 @@ class ReleaseTests(unittest.TestCase):
         check = 'Check release metadata before creating tags'
         blocked = run_action(check, following_head, merge_sha=following_head)
         self.assertNotEqual(blocked.returncode, 0)
-        self.assertIn(b'must finalize pending player notes', blocked.stderr)
+        self.assertIn(b'must finalize pending player notes', blocked.stderr, blocked.stdout.decode())
         run_action(check, following_head, merge_sha=refreshed_head).check_returncode()
         renamed = run_action(check, following_head, merge_sha=refreshed_head,
                              TEST_RELEASE_TITLE=f'chore(main): release v{version}')

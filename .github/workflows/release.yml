@@ -58,9 +58,11 @@ jobs:
             *) exit "$status" ;;
           esac
           # Release Please tags the merged PR, even when main already has notes for the next release.
+          # Filter labels after the direct listing so GitHub Search indexing cannot hide the merge.
           merge_sha="$(gh pr list --base main --head release-please--branches--main \
-            --state merged --label 'autorelease: pending' --json mergeCommit,isCrossRepository |
-            jq -r '[.[] | select(.isCrossRepository == false)][0].mergeCommit.oid // empty')"
+            --state merged --json labels,mergeCommit,isCrossRepository |
+            jq -r '[.[] | select(.isCrossRepository == false and any(.labels[]; .name == "autorelease: pending"))]
+              [0].mergeCommit.oid // empty')"
           if [ -z "$merge_sha" ]; then
             echo "::error::Could not identify the merged release PR for $tag."
             exit 1
