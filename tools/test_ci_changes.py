@@ -22,11 +22,12 @@ ROUTER = Path(__file__).with_name('ci_changes.py').resolve()
 # Steps that every listed job must run; each copy must stay identical, env included.
 REPEATED_STEPS = {('lua.yml', 'Select Lua files for this event'): 2}
 
-# Player guide and validation record quote the prototype test's chapter count.
+# Match the marked number in both docs so their prose can be edited freely.
+MARKED_CHAPTER_COUNT = re.compile(r'<!-- guide-chapter-count -->([0-9]+)<!-- /guide-chapter-count -->')
 GUIDE_CHAPTER_COUNTS = (
     ('tests/prototypes.py', re.compile(r'assert len\(tips\)\s*==\s*(\d+)')),
-    ('docs/guides/progression.md', re.compile(r'\*\*(\d+)\s+Tips\s+and\s+Tricks\s+chapters\*\*')),
-    ('docs/contributing/validation.md', re.compile(r'(\d+)\s+native\s+guide\s+entries')),
+    ('docs/guides/progression.md', MARKED_CHAPTER_COUNT),
+    ('docs/contributing/validation.md', MARKED_CHAPTER_COUNT),
 )
 
 
@@ -35,11 +36,11 @@ def guide_chapter_counts(root):
     counts = {}
     for path, pattern in GUIDE_CHAPTER_COUNTS:
         found = [int(value) for value in pattern.findall((root / path).read_text())]
-        if len(set(found)) != 1:
+        if len(found) != 1:
             raise AssertionError(
                 f'{path}: expected one guide-chapter count, found {found}. '
-                'Keep assert len(tips)==N, **N Tips and Tricks chapters**, and '
-                '"N native guide entries" on the same N.'
+                'Use assert len(tips)==N in the prototype test and '
+                '<!-- guide-chapter-count -->N<!-- /guide-chapter-count --> in the docs.'
             )
         counts[path] = found[0]
     unique = set(counts.values())
@@ -285,27 +286,37 @@ class GuideChapterCountTests(unittest.TestCase):
     def test_guide_chapter_counts_match(self):
         guide_chapter_counts(ROUTER.parents[1])
 
-    def test_wrapped_guide_sentence_still_counts(self):
-        # Fixed text, independent of where the live guide happens to wrap.
+    def test_marked_guide_counts_ignore_prose(self):
         with tempfile.TemporaryDirectory() as directory:
             copy = Path(directory)
             (copy / 'tests').mkdir()
             (copy / 'docs/guides').mkdir(parents=True)
             (copy / 'docs/contributing').mkdir(parents=True)
             (copy / 'tests/prototypes.py').write_text('assert len(tips)==145\n')
-            (copy / 'docs/contributing/validation.md').write_text(
-                'and 145 native guide\nentries explain the progression.\n'
-            )
+            count_field = '<!-- guide-chapter-count -->145<!-- /guide-chapter-count -->'
             guide = copy / 'docs/guides/progression.md'
+            validation = copy / 'docs/contributing/validation.md'
+            validation.write_text(f'| Guide coverage | The game has {count_field} entries. |\n')
             for sentence in (
-                'through **145 Tips and\nTricks chapters**, which appear.\n',
-                'through **145 Tips and Tricks\nchapters**, which appear.\n',
+                f'through **{count_field} Tips and\nTricks chapters**, which appear.\n',
+                f'through **{count_field} Tips and Tricks\nchapters**, which appear.\n',
+                f'There are {count_field} chapters in the game.\n',
             ):
                 guide.write_text(sentence)
                 self.assertEqual(guide_chapter_counts(copy), 145)
-            guide.write_text('through **144 Tips and\nTricks chapters**, which appear.\n')
-            with self.assertRaises(AssertionError):
-                guide_chapter_counts(copy)
+
+            for doc in (guide, validation):
+                original = doc.read_text()
+                for field, error in (
+                    (count_field.replace('145', '144'), 'Guide chapter counts diverged'),
+                    ('145', 'expected one guide-chapter count'),
+                    (f'{count_field} {count_field}', 'expected one guide-chapter count'),
+                ):
+                    with self.subTest(doc=doc.name, field=field):
+                        doc.write_text(original.replace(count_field, field))
+                        with self.assertRaisesRegex(AssertionError, error):
+                            guide_chapter_counts(copy)
+                doc.write_text(original)
 
 
 if __name__ == '__main__':
