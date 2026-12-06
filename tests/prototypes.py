@@ -1270,9 +1270,16 @@ for name,recipe in R.items():
   assert name in authored_alternates, (
    name+' produces '+results[0]['name']+'; add it to authored_alternates with the vanilla recipe it must match'
   )
+def result_names(recipe):
+ return [item['name'] for item in recipe.get('results') or [] if 'name' in item]
 for name,base_name in sorted(authored_alternates.items()):
- assert base_name in R, name+' comparison recipe '+base_name+' is missing'
+ assert base_name in R and base_name != name, name+' must name a different recipe, not '+base_name
  recipe=R[name]
+ produced=result_names(recipe)
+ assert len(produced)==1, name+' alternate must have one product'
+ assert produced[0] in result_names(R[base_name]), (
+  name+' must name a recipe that produces '+produced[0]+', not '+base_name
+ )
  for flag in ('allow_productivity','allow_quality'):
   assert flag in recipe, name+' must set '+flag
   assert module_flag(recipe, flag) is module_flag(R[base_name], flag), (
