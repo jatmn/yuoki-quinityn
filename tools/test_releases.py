@@ -284,8 +284,9 @@ class ReleaseTests(unittest.TestCase):
         self.bump(f'{major}.{minor}.{patch_number + 1}')
         subprocess.run([sys.executable, 'tools/release_notes.py'], cwd=self.root,
                        env=runner_env, check=True, capture_output=True)
-        self.assertNotIn('Date: ', changelog.read_text().splitlines()[2])
-        self.assertTrue(changelog.read_text().endswith(packaged))
+        prepared = changelog.read_text()
+        self.assertTrue(prepared.endswith(packaged))
+        self.assertNotIn('\nDate: ', prepared.removesuffix(packaged))
 
     def upload_on_portal_clock(self, clock, listing, read_seconds=0):
         """Upload, then answer verification read n with listing(n) on a simulated clock."""
@@ -430,9 +431,10 @@ class ReleaseTests(unittest.TestCase):
                            cwd=self.root, check=True, capture_output=True)
         content = notes.read_text()
         validate_package.validate_changelog(content, version)
-        self.assertNotIn('Date: ', content.splitlines()[2])
-        self.assertIn('No player-facing changes.', content)
         self.assertTrue(content.endswith(history))
+        latest = content.removesuffix(history)
+        self.assertNotIn('\nDate: ', latest)
+        self.assertIn('No player-facing changes.', latest)
 
     def test_workflow_finalizes_only_the_matching_repository_branch(self):
         def git(*args):
@@ -531,9 +533,11 @@ class ReleaseTests(unittest.TestCase):
         validate_package.validate(self.out, tag='v' + version)
         self.assertFalse(landing.exists())
         changelog = self.root / 'changelog.txt'
-        self.assertNotIn(b'Date: ', changelog.read_bytes().splitlines()[2])
-        self.assertIn(b'Fixed landing.', changelog.read_bytes())
-        self.assertTrue(changelog.read_bytes().endswith(history))
+        content = changelog.read_bytes()
+        self.assertTrue(content.endswith(history))
+        latest = content.removesuffix(history)
+        self.assertNotIn(b'\nDate: ', latest)
+        self.assertIn(b'Fixed landing.', latest)
         # Repeating with a branch that already consumed the notes does not push a new commit.
         git('checkout', '--detach', foreign_head)
         run_action(finalize, foreign_head, published_head).check_returncode()
@@ -569,10 +573,12 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(git('rev-parse', 'HEAD'), refreshed_main)
         run_action(finalize, refreshed_main, bumped_head).check_returncode()
         refreshed_head = git('rev-parse', 'HEAD')
-        self.assertNotIn(b'Date: ', changelog.read_bytes().splitlines()[2])
-        self.assertIn(b'No player-facing changes.', changelog.read_bytes())
-        self.assertNotIn(b'Fixed landing.', changelog.read_bytes()[:-len(history)])
-        self.assertTrue(changelog.read_bytes().endswith(history))
+        content = changelog.read_bytes()
+        self.assertTrue(content.endswith(history))
+        latest = content.removesuffix(history)
+        self.assertNotIn(b'\nDate: ', latest)
+        self.assertIn(b'No player-facing changes.', latest)
+        self.assertNotIn(b'Fixed landing.', latest)
         validate_package.validate(self.out, tag='v' + version)
         # A later main push can contain next-cycle notes while the release's actual
         # merge commit remains valid. A merge commit that retained a note fails.
