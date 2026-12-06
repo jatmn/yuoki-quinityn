@@ -15,7 +15,12 @@ def classify(paths):
             '.luacheckrc', '.stylua.toml', '.github/workflows/lua.yml'
         }:
             checks['lua'] = True
-        if path.endswith('.py') or path in {'.ruff.toml', '.github/workflows/python.yml'}:
+        if path.endswith('.py') or path in {
+            '.ruff.toml', '.github/workflows/python.yml',
+            # These two sentences quote assert len(tips)==N. A docs-only edit
+            # must still run the regression that keeps that count identical.
+            'docs/guides/progression.md', 'docs/contributing/validation.md',
+        }:
             checks['python'] = True
         if path in {
             '.github/release-please-config.json', '.github/release-please-manifest.json',
