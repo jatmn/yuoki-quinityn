@@ -8,6 +8,7 @@ Describe the problem, resulting behavior and related issues.
 - [ ] This change stays within the agreed scope and existing implementation languages.
 - [ ] Borrowed/generated material has documented sources, permissions and attribution.
 - [ ] My PR title follows the Conventional Commit format in AGENTS.md.
+- [ ] For player-facing changes, I added a note under `changelog/unreleased/`.
 - [ ] I can respond to review feedback within one week.
 
 ## Validation

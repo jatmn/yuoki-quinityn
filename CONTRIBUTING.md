@@ -89,11 +89,11 @@ confirm that you checked for duplicate PRs. Use a Conventional Commit title:
 `feat(locale): add a translation`. See [AGENTS.md](AGENTS.md) for agent rules.
 
 Keep changes focused. Do not bump `info.json` or publish a release as part of
-ordinary contribution work. Release Please proposes maintainer release PRs,
-starting at 0.1.1. In each normal PR, update the top `Version: Unreleased`
-section in `changelog.txt` with player-facing notes, creating it if absent and
-preserving numbered history. Automation assigns its version and date; do not
-add CI-only details. See [the release guide](docs/maintainers/releases.md).
+ordinary contribution work. Release Please proposes maintainer release PRs.
+For a player-facing change, add `changelog/unreleased/<short-name>.txt` with a
+Factorio category such as `  Bugfixes:` and entries beginning `    - `.
+Leave `changelog.txt`, version and date headers to release automation.
+CI-only changes need no player note. See [the release guide](docs/maintainers/releases.md).
 Never include credentials, private logs, player
 data, game binaries or local machine paths in commits.
 
