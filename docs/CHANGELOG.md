@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/jatmn/yuoki-quinityn/compare/v0.1.4...v0.1.5) (2026-12-06)
+
+
+### Bug Fixes
+
+* **release:** use the merge date and refresh portal listings ([#89](https://github.com/jatmn/yuoki-quinityn/issues/89)) ([60521d6](https://github.com/jatmn/yuoki-quinityn/commit/60521d60124e53d1afccb893429685ff94a359a8))
+
 ## [0.1.4](https://github.com/jatmn/yuoki-quinityn/compare/v0.1.3...v0.1.4) (2026-12-06)
 
 
