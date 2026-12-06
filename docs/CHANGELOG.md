@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.4](https://github.com/jatmn/yuoki-quinityn/compare/v0.1.3...v0.1.4) (2026-12-06)
+
+
+### Bug Fixes
+
+* **production:** allow modules for Durotal low density structures ([#87](https://github.com/jatmn/yuoki-quinityn/issues/87)) ([8c642fc](https://github.com/jatmn/yuoki-quinityn/commit/8c642fcafa7e10e223bcd49eb9f789639c831f8e))
+* **production:** allow productivity and quality for Yuoki processing units ([#86](https://github.com/jatmn/yuoki-quinityn/issues/86)) ([bccc2d6](https://github.com/jatmn/yuoki-quinityn/commit/bccc2d64c884dd45b02ad10d6c8c489705afc59e))
+
+
+### CI
+
+* enable owner-only Pullfrog reviews ([#85](https://github.com/jatmn/yuoki-quinityn/issues/85)) ([e997229](https://github.com/jatmn/yuoki-quinityn/commit/e9972299d1e84a374837c0bf00c6588d5a35319c))
+* **release:** assemble player changelogs from per-PR notes ([#88](https://github.com/jatmn/yuoki-quinityn/issues/88)) ([5ef021b](https://github.com/jatmn/yuoki-quinityn/commit/5ef021b83a6b9ee413940198e7d8f42fee5ae132))
+* update Pullfrog to v0.1.122 ([#83](https://github.com/jatmn/yuoki-quinityn/issues/83)) ([290aa11](https://github.com/jatmn/yuoki-quinityn/commit/290aa1103af221e1bd3ba1c5283fe4586b0299dc))
+
 ## [0.1.3](https://github.com/jatmn/yuoki-quinityn/compare/v0.1.2...v0.1.3) (2026-11-02)
 
 
