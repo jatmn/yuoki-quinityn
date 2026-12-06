@@ -1244,10 +1244,16 @@ no_module_recipes={
  'quinityn-foundation','quinityn-stone-to-uc','quinityn-wood-to-uc',
  'quinityn-uc-to-coal','quinityn-uc-to-iron','quinityn-uc-to-copper'}
 for name in sorted(no_module_recipes):
- assert R[name].get('allow_productivity',False) is False,name
- assert R[name].get('allow_quality',False) is False,name
-# Alternate Quinityn recipes for existing vanilla products must match the base
-# recipe's productivity and quality flags instead of silently disabling modules.
+ # A missing key is not off: quality is allowed unless allow_quality is false.
+ assert R[name].get('allow_productivity') is False, name + ' must set allow_productivity = false'
+ assert R[name].get('allow_quality') is False, name + ' must set allow_quality = false'
+def module_flag(recipe, flag):
+ """Quality defaults to allowed; productivity defaults to disabled."""
+ if flag in recipe:
+  return recipe[flag] is True
+ return flag == 'allow_quality'
+# An alternate Quinityn recipe for an existing product must copy that product's
+# module flags. Set both flags on the Quinityn recipe; do not rely on defaults.
 for name,recipe in R.items():
  if not name.startswith('quinityn-') or name in no_module_recipes or name=='quinityn-research-data':
   continue
@@ -1257,7 +1263,8 @@ for name,recipe in R.items():
  if len(results)==1 and results[0]['name'] in R:
   base=R[results[0]['name']]
   for flag in ('allow_productivity','allow_quality'):
-   assert bool(recipe.get(flag,False)) is bool(base.get(flag,True if flag=='allow_quality' else False)), (
+   assert flag in recipe, name + ' must set ' + flag
+   assert module_flag(recipe, flag) is module_flag(base, flag), (
     f'{name} must match {results[0]["name"]} {flag}'
    )
 for name,slots in [('ye_fassembly1',3),('ye_fassembly2',3),('ye_fassembly_sp',2)]:
