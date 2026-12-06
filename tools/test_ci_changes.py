@@ -286,21 +286,24 @@ class GuideChapterCountTests(unittest.TestCase):
         guide_chapter_counts(ROUTER.parents[1])
 
     def test_wrapped_guide_sentence_still_counts(self):
-        root = ROUTER.parents[1]
-        count = guide_chapter_counts(root)
+        # Fixed text, independent of where the live guide happens to wrap.
         with tempfile.TemporaryDirectory() as directory:
             copy = Path(directory)
-            for path, _pattern in GUIDE_CHAPTER_COUNTS:
-                dest = copy / path
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_text((root / path).read_text())
+            (copy / 'tests').mkdir()
+            (copy / 'docs/guides').mkdir(parents=True)
+            (copy / 'docs/contributing').mkdir(parents=True)
+            (copy / 'tests/prototypes.py').write_text('assert len(tips)==145\n')
+            (copy / 'docs/contributing/validation.md').write_text(
+                'and 145 native guide\nentries explain the progression.\n'
+            )
             guide = copy / 'docs/guides/progression.md'
-            needle = f'**{count} Tips and Tricks chapters**'
-            wrapped = guide.read_text().replace(needle, f'**{count} Tips and Tricks\nchapters**', 1)
-            self.assertIn(f'**{count} Tips and Tricks\nchapters**', wrapped)
-            guide.write_text(wrapped)
-            self.assertEqual(guide_chapter_counts(copy), count)
-            guide.write_text(wrapped.replace(f'**{count}', f'**{count - 1}', 1))
+            for sentence in (
+                'through **145 Tips and\nTricks chapters**, which appear.\n',
+                'through **145 Tips and Tricks\nchapters**, which appear.\n',
+            ):
+                guide.write_text(sentence)
+                self.assertEqual(guide_chapter_counts(copy), 145)
+            guide.write_text('through **144 Tips and\nTricks chapters**, which appear.\n')
             with self.assertRaises(AssertionError):
                 guide_chapter_counts(copy)
 
