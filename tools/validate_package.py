@@ -72,7 +72,7 @@ def validate_changelog(text, version):
         raise ValueError(f'changelog.txt needs a top section for {version}')
 
 
-def validate(output, nightly=False, tag=None):
+def validate(output, tag=None):
     info = json.loads((ROOT / 'info.json').read_text())
     version_tuple(info['version'])
     manifest = json.loads((ROOT / '.github/release-please-manifest.json').read_text())
@@ -83,10 +83,10 @@ def validate(output, nightly=False, tag=None):
     validate_changelog(history, info['version'])
     if tag is not None and pending:
         raise ValueError('Stable releases must finalize pending player notes before tagging')
-    overrides = development_files(info, history, collect_notes(pending), nightly)
+    overrides = development_files(info, history, collect_notes(pending))
     if overrides:
         info = json.loads(overrides['info.json'])
-    if tag is not None and (nightly or tag != 'v' + info['version']):
+    if tag is not None and tag != 'v' + info['version']:
         raise ValueError('Stable tag must match info.json exactly')
     for key in ('name', 'version', 'title', 'author', 'factorio_version'):
         if not isinstance(info.get(key), str) or not info[key].strip():
@@ -136,7 +136,6 @@ def validate(output, nightly=False, tag=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=ROOT / 'build/dist')
-    parser.add_argument('--nightly', action='store_true')
     parser.add_argument('--tag', help='Expected stable release tag')
     args = parser.parse_args()
-    validate(args.output, args.nightly, args.tag)
+    validate(args.output, tag=args.tag)

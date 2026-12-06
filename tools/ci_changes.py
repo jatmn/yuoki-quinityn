@@ -25,7 +25,7 @@ def classify(paths):
         if path in {
             '.github/release-please-config.json', '.github/release-please-manifest.json',
             '.github/version.txt', '.github/workflows/release.yml',
-            '.github/workflows/publish.yml', '.github/workflows/nightly.yml',
+            '.github/workflows/publish.yml',
         }:
             checks['python'] = checks['package'] = True
         if path.startswith('.github/workflows/'):

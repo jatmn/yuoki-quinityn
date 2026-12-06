@@ -1,4 +1,4 @@
-# Releases and nightlies
+# Releases
 
 [Documentation index](../README.md)
 
@@ -30,7 +30,7 @@ separators, `Version:` and `Date:` headers to automation. Different PRs use
 different filenames so they can merge independently. Leave `changelog.txt`
 to the release workflow. See the [official Factorio format](https://lua-api.factorio.com/latest/auxiliary/changelog-format.html).
 
-Development and nightly ZIPs combine pending entries by category under the next
+Development ZIPs combine pending entries by category under the next
 numeric patch in the bundled changelog and set the bundled `info.json` to that
 version. The source note files stay in the repository and outside the ZIP.
 Stable validation requires all pending files to have been consumed.
@@ -102,7 +102,7 @@ Before publishing a release:
 
 ## Mod Portal integration
 
-GitHub releases and nightlies work without Factorio credentials. To connect
+GitHub releases work without Factorio credentials. To connect
 stable releases to the Mod Portal:
 
 1. The required Factorio 2.1 dependencies are already available on the Mod Portal:
@@ -124,52 +124,13 @@ stable releases to the Mod Portal:
    filename and SHA1 against the uploaded ZIP, re-checking for up to about a
    minute while the public listing catches up.
 
-The workflow never reads the upload key for nightlies or PR validation. Connecting
+The workflow never reads the upload key for PR validation. Connecting
 the key enables portal publishing for future stable releases without a code edit.
 It does not retroactively upload every GitHub release.
 
 Sources: [upload API](https://wiki.factorio.com/Mod_upload_API),
 [first publication API](https://wiki.factorio.com/Mod_publish_API),
 [license identifiers](https://wiki.factorio.com/Mod_details_API).
-
-## Nightlies
-
-The Nightly workflow runs daily at **08:23 UTC** (01:23 Pacific daylight time,
-00:23 Pacific standard time), or manually on main. It builds only Quinityn, with
-the source version's next patch: main 0.1.0 produces nightly 0.1.1; after stable
-0.1.1 merges, nightlies become 0.1.2. It stamps info.json and a development notice
-inside the archive, includes pending player notes under that upcoming version,
-and retains the numbered history. It does not change tracked files or generate
-gameplay prose.
-
-Nightly ZIPs are reproducible, so the workflow builds main and compares its
-SHA256SUMS with the newest published nightly's. Matching checksums, such as
-after an unchanged main or a CI- or documentation-only merge, skip publication
-and note it in the run summary. A missing or unreadable previous checksum falls
-back to publication, even if the addon is unchanged. A stable release produces
-a new nightly because the upcoming version changes.
-
-Only the newest 14 nightly releases are kept. Each run deletes older nightly
-releases and their tags, whether or not it published. Stable and `v*` preview
-releases are never pruned. Change `NIGHTLY_KEEP` in the workflow to adjust this.
-
-Factorio supports only three numeric components, each at most 65535. Neither
-four-part versions nor prerelease suffixes can be used in info.json. Unique
-`nightly-<UTC date>-<commit>-<run ID>` GitHub tags identify builds; releases are
-marked prerelease and are not Latest. They never go to the portal.
-
-Successive nightlies before a stable release share an in-game version. Replace
-the previous ZIP; do not keep competing copies. Returning to stable at the same
-version also needs manual replacement, and version-based migrations will not run
-again for that same version. Use development saves/backups. Dependencies are
-obtained separately using the [development guide](../contributing/development.md).
-
-Local equivalent:
-
-```sh
-python3 tools/package.py --nightly --output build/nightly
-python3 tools/validate_package.py --nightly --output build/nightly
-```
 
 ## Retry a partial publication
 
@@ -190,8 +151,8 @@ so verification can see an accepted upload as soon as the portal lists it.
 ## Validation limits
 
 Package validation checks the real archive, notices, source bytes, version
-records, Factorio changelog grammar and checksum. Release tests cover normal
-and nightly builds, malformed notes/metadata, and simulated portal responses
+records, Factorio changelog grammar and checksum. Release tests cover stable
+and development builds, malformed notes/metadata, and simulated portal responses
 for first uploads, retries and failures. They do not upload publicly or prove
 credentials, portal availability, or in-game gameplay. Existing engine tests
 and their change-specific requirements still apply to gameplay changes.

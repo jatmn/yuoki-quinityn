@@ -4,9 +4,8 @@
 
 [`quinityn-landscape.png`](https://github.com/jatmn/yuoki-quinityn/blob/main/graphics/quinityn-landscape.png)
 preserves the original full-resolution generated image, unchanged, for the
-main README. It stays in the repository and is excluded from release and
-nightly ZIPs. It shares the provenance and generation prompt below with the
-thumbnail.
+main README. It stays in the repository and is excluded from addon ZIPs.
+It shares the provenance and generation prompt below with the thumbnail.
 
 [`../thumbnail.png`](../thumbnail.png) is the mod portal and in-game mod-browser
 thumbnail. [Factorio's mod structure documentation](https://lua-api.factorio.com/latest/auxiliary/mod-structure.html)
@@ -91,7 +90,7 @@ editor on brown slag. They contain Wube's installed Factorio/Space Age artwork
 as rendered with the add-on's tints and assembly, including the sensor overlay.
 They retain the Wube-derived exception in [NOTICE](../NOTICE); the repository's
 blanket CC license does not relicense that material. Raw game sprite sheets
-are not included. The captures are excluded from release and nightly ZIPs.
+are not included. The captures are excluded from addon ZIPs.
 
 Captured source: `cf0684d7fbc817e3bab355ff1b1cbb218954a49a`; graphical Factorio
 and Space Age 2.1.21, Yuoki/Engines 1.3.0 at the pinned commits, and the
