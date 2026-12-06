@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Regressions for CI routing and Lua selection; no game or dependency mods are loaded."""
+"""Regressions for CI routing, Lua selection and the guide-chapter count.
+
+No game or dependency mods are loaded. docs/test-results.txt is a dated run
+log, not the live chapter count, so it is not one of the sources below.
+"""
 from pathlib import Path
 import os
 import re
@@ -17,6 +21,36 @@ ROUTER = Path(__file__).with_name('ci_changes.py').resolve()
 
 # Steps that every listed job must run; each copy must stay identical, env included.
 REPEATED_STEPS = {('lua.yml', 'Select Lua files for this event'): 2}
+
+# Player guide and validation record quote the prototype test's chapter count.
+GUIDE_CHAPTER_COUNTS = (
+    ('tests/prototypes.py', re.compile(r'assert len\(tips\)\s*==\s*(\d+)')),
+    ('docs/guides/progression.md', re.compile(r'\*\*(\d+) Tips and Tricks chapters\*\*')),
+    ('docs/contributing/validation.md', re.compile(r'(\d+) native guide entries')),
+)
+
+
+def guide_chapter_counts(root):
+    """Return the chapter count shared by the prototype test and the two docs."""
+    counts = {}
+    for path, pattern in GUIDE_CHAPTER_COUNTS:
+        found = [int(value) for value in pattern.findall((root / path).read_text())]
+        if len(set(found)) != 1:
+            raise AssertionError(
+                f'{path}: expected one guide-chapter count, found {found}. '
+                'Keep assert len(tips)==N, **N Tips and Tricks chapters**, and '
+                '"N native guide entries" on the same N.'
+            )
+        counts[path] = found[0]
+    unique = set(counts.values())
+    if len(unique) != 1:
+        detail = ', '.join(f'{path}={count}' for path, count in counts.items())
+        raise AssertionError(
+            f'Guide chapter counts diverged ({detail}). Set '
+            'docs/guides/progression.md and docs/contributing/validation.md to the '
+            'same N as assert len(tips)==N in tests/prototypes.py.'
+        )
+    return next(iter(unique))
 
 
 def workflow_block(workflow, name):
@@ -184,6 +218,8 @@ class RoutingTests(unittest.TestCase):
             (['info.json', 'locale/en/quinityn.cfg', 'graphics/new.png'], {'package'}),
             (['README.md', 'NOTICE', 'graphics/README.md'], {'package'}),
             (['docs/development.md', 'AGENTS.md', 'CONTRIBUTING.md'], set()),
+            (['docs/guides/progression.md'], {'python'}),
+            (['docs/contributing/validation.md'], {'python'}),
             (['.gitignore', '.github/CODEOWNERS', 'build/generated.txt'], set()),
             (['.luacheckrc', '.stylua.toml'], {'lua'}),
             (['.ruff.toml'], {'python'}),
@@ -243,6 +279,11 @@ class RoutingTests(unittest.TestCase):
                                     cwd=root, capture_output=True, text=True)
             self.assertNotEqual(failed.returncode, 0)
             self.assertEqual(failed.stdout, '')
+
+
+class GuideChapterCountTests(unittest.TestCase):
+    def test_guide_chapter_counts_match(self):
+        guide_chapter_counts(ROUTER.parents[1])
 
 
 if __name__ == '__main__':

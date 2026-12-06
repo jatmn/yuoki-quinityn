@@ -156,7 +156,10 @@ for the version policy, credentials, publication and retries. The historical
 CI runs on pull requests and pushes to `main`. One small `changes` job reads the
 complete Git diff, then invokes only the affected reusable validation workflows.
 This avoids GitHub's capped file list for event-level path filters. Unrelated
-validation jobs do not start runners; docs-only PRs pay only for change detection.
+validation jobs do not start runners. Documentation PRs pay only for change
+detection, except `docs/guides/progression.md` and
+`docs/contributing/validation.md`: those also run the Python regression that
+keeps their chapter count equal to `assert len(tips)==N` in `tests/prototypes.py`.
 Topic branch pushes do not trigger duplicate runs, and a new update cancels the
 superseded CI run for that PR; each push to `main` has its own concurrency group,
 so a later documentation-only push cannot cancel an earlier push's full Lua checks.
@@ -178,6 +181,7 @@ engine validation remains local. This CI matches the other Yuoki mod repositorie
 | One validation workflow file | actionlint plus the workflow being changed |
 | Dispatcher (`ci.yml`) or `tools/ci_changes.py` | All four validation workflows |
 | Release configuration/version records or release workflows | Python release tests and package validation; actionlint for workflows |
+| `docs/guides/progression.md`, `docs/contributing/validation.md` | Python regression: guide chapter count matches the prototype test |
 | `docs/`, `AGENTS.md`, `CONTRIBUTING.md` | Change detection only |
 
 The README, changelog, license files and `graphics/README.md` ship in the addon,
