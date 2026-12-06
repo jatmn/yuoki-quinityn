@@ -55,6 +55,14 @@ class ReleaseTests(unittest.TestCase):
         (self.root / '.github/version.txt').write_text(version + '\n')
         (self.root / '.github/release-please-manifest.json').write_text(json.dumps({'.': version}))
 
+    def dated_history(self):
+        changelog = self.root / 'changelog.txt'
+        lines = changelog.read_text().splitlines(keepends=True)
+        if not lines[2].startswith('Date: '):
+            lines.insert(2, 'Date: 2026-12-05\n')
+            changelog.write_text(''.join(lines))
+        return changelog.read_bytes()
+
     def test_stable_and_nightly_are_installable_and_leave_sources_unchanged(self):
         originals = {name: (self.root / name).read_bytes()
                      for name in ['info.json', 'changelog.txt', '.github/release-please-manifest.json',
@@ -162,6 +170,123 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'different ZIP'):
                 publish_mod.publish(self.out, self.tag, 'test-key', None)
             request.assert_not_called()
+
+    def test_upload_and_verification_bypass_the_portal_listing_cache(self):
+        self.build()
+        cache = {}
+        listing = {'releases': []}
+        upload_url = 'https://uploads.example.invalid/upload'
+
+        def request(url, fields=None, archive=None, token=None):
+            nonlocal listing
+            if url.startswith(publish_mod.PORTAL + '/api/mods/'):
+                return cache.setdefault(url, listing)
+            if url.endswith('/init_upload'):
+                return {'upload_url': upload_url}
+            self.assertEqual(url, upload_url)
+            self.assertEqual(archive, self.archive)
+            listing = self.portal_release()
+            return {'success': True}
+
+        with (patch.object(publish_mod, 'request_json', side_effect=request),
+              patch.object(publish_mod.time, 'monotonic', side_effect=[0, 61])):
+            publish_mod.publish(self.out, self.tag, 'test-key', None)
+        self.assertEqual(len(cache), 2)
+
+    def test_old_tag_retry_uses_the_workflow_publisher(self):
+        def git(*args):
+            return subprocess.check_output([
+                'git', '-c', 'user.name=Release test', '-c', 'user.email=release@example.invalid',
+                '-c', 'commit.gpgSign=false', *args,
+            ], cwd=self.root, text=True).strip()
+
+        publisher = self.root / 'tools/publish_mod.py'
+        updated_publisher = publisher.read_bytes()
+        publisher.write_text("raise SystemExit('Ran the old tagged publisher')\n")
+        git('commit', '-qam', 'old release')
+        git('-c', 'tag.gpgSign=false', 'tag', self.tag)
+        publisher.write_bytes(updated_publisher)
+        git('commit', '-qam', 'updated publisher')
+        workflow_sha = git('rev-parse', 'HEAD')
+        workflow = (self.root / '.github/workflows/publish.yml').read_text()
+        git('checkout', '--quiet', '--detach', self.tag)
+        self.build()
+
+        # Run the workflow's real publisher with a stubbed listing and no live credential.
+        (Path(self.temp.name) / 'sitecustomize.py').write_text(textwrap.dedent("""\
+            import io
+            import os
+            import urllib.request
+
+            def urlopen(request, **_options):
+                if not request.full_url.startswith('https://mods.factorio.com/api/mods/yuoki-quinityn?fresh='):
+                    raise AssertionError(request.full_url)
+                return io.BytesIO(os.environ['TEST_PORTAL_LISTING'].encode())
+
+            urllib.request.urlopen = urlopen
+            """))
+        section = workflow.split('      - name: Publish to Factorio when connected\n')[1].split('\n      - ', 1)[0]
+        script = textwrap.dedent(section.split('        run: |\n')[1])
+        result = subprocess.run(
+            ['bash', '-e', '-o', 'pipefail', '-c', script], cwd=self.root, capture_output=True, text=True,
+            env={**os.environ, 'GITHUB_SHA': workflow_sha, 'TAG': self.tag, 'FACTORIO_API_KEY': 'test-key',
+                 'PYTHONPATH': self.temp.name, 'TEST_PORTAL_LISTING': json.dumps(self.portal_release())},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Portal already has this exact release', result.stdout)
+
+    def test_stable_publish_dates_the_zip_from_the_tagged_merge(self):
+        changelog = self.root / 'changelog.txt'
+        lines = changelog.read_text().splitlines(keepends=True)
+        if lines[2].startswith('Date: '):
+            del lines[2]
+        undated = ''.join(lines)
+        changelog.write_text(undated)
+        subprocess.run(['git', '-c', 'user.name=Release test', '-c', 'user.email=release@example.invalid',
+                        '-c', 'commit.gpgSign=false', 'commit', '-qam', 'release'], cwd=self.root, check=True)
+        sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=self.root, text=True).strip()
+        bindir = Path(self.temp.name) / 'bin'
+        bindir.mkdir()
+        gh = bindir / 'gh'
+        gh.write_text(textwrap.dedent(f"""\
+            #!/bin/sh
+            case "$2" in
+              "repos/jatmn/yuoki-quinityn/commits/refs/tags/{self.tag}") printf '%s\\n' '{sha}' ;;
+              "repos/jatmn/yuoki-quinityn/commits/{sha}/pulls")
+                printf '%s\\t%s\\n' '{'0' * 40}' '2026-12-05T23:57:00Z' '{sha}' '2026-12-06T00:02:00Z'
+                ;;
+              *) exit 1 ;;
+            esac
+            """))
+        gh.chmod(0o755)
+        workflow = (self.root / '.github/workflows/publish.yml').read_text()
+        script = workflow.split('      - name: Build and validate the tagged addon\n')[1].split('\n      - ', 1)[0]
+        script = textwrap.dedent(script.split('        run: |\n')[1])
+        runner_env = {**os.environ, 'PATH': str(bindir) + os.pathsep + os.environ['PATH'],
+                      'GITHUB_SHA': sha, 'GITHUB_REPOSITORY': 'jatmn/yuoki-quinityn',
+                      'RUNNER_TEMP': self.temp.name, 'TAG': self.tag}
+
+        def build_release():
+            subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script],
+                           cwd=self.root, env=runner_env, check=True, capture_output=True)
+            return self.archive.read_bytes()
+
+        package = build_release()
+        with zipfile.ZipFile(io.BytesIO(package)) as archive:
+            packaged = archive.read(self.archive.stem + '/changelog.txt').decode()
+        lines.insert(2, 'Date: 2026-12-06\n')
+        self.assertEqual(packaged, ''.join(lines))
+        changelog.write_text(undated)
+        self.assertEqual(build_release(), package)
+        # The next release PR keeps the published date in its history.
+        changelog.write_text(undated)
+        major, minor, patch_number = map(int, self.version.split('.'))
+        self.bump(f'{major}.{minor}.{patch_number + 1}')
+        subprocess.run([sys.executable, 'tools/release_notes.py'], cwd=self.root,
+                       env=runner_env, check=True, capture_output=True)
+        prepared = changelog.read_text()
+        self.assertTrue(prepared.endswith(packaged))
+        self.assertNotIn('\nDate: ', prepared.removesuffix(packaged))
 
     def upload_on_portal_clock(self, clock, listing, read_seconds=0):
         """Upload, then answer verification read n with listing(n) on a simulated clock."""
@@ -297,18 +422,19 @@ class ReleaseTests(unittest.TestCase):
 
     def test_development_only_release_gets_metadata_without_ci_prose(self):
         notes = self.root / 'changelog.txt'
-        history = notes.read_text()
+        history = self.dated_history().decode()
         major, minor, patch_number = map(int, self.version.split('.'))
         version = f'{major}.{minor}.{patch_number + 1}'
         self.bump(version)
-        for day in ['2026-10-08', '2026-10-09']:
-            subprocess.run([sys.executable, 'tools/release_notes.py', '--date', day],
+        for _ in range(2):
+            subprocess.run([sys.executable, 'tools/release_notes.py'],
                            cwd=self.root, check=True, capture_output=True)
         content = notes.read_text()
         validate_package.validate_changelog(content, version)
-        self.assertIn('Date: 2026-10-08\n', content)
-        self.assertIn('No player-facing changes.', content)
         self.assertTrue(content.endswith(history))
+        latest = content.removesuffix(history)
+        self.assertNotIn('\nDate: ', latest)
+        self.assertIn('No player-facing changes.', latest)
 
     def test_workflow_finalizes_only_the_matching_repository_branch(self):
         def git(*args):
@@ -320,11 +446,11 @@ class ReleaseTests(unittest.TestCase):
         notes.mkdir(parents=True)
         landing = notes / 'landing.txt'
         landing.write_text('  Bugfixes:\n    - Fixed landing.\n')
-        git('add', '--', str(NOTES))
+        history = self.dated_history()
+        git('add', '--', str(NOTES), 'changelog.txt')
         git('commit', '-qm', 'feat: test contribution')
         foreign_head = git('rev-parse', 'HEAD')
         info = self.root / 'info.json'
-        history = (self.root / 'changelog.txt').read_bytes()
         major, minor, patch_number = map(int, self.version.split('.'))
         version = f'{major}.{minor}.{patch_number + 1}'
         self.bump(version)
@@ -360,7 +486,7 @@ class ReleaseTests(unittest.TestCase):
                 if [ -n "$TEST_FIRST_LOOKUP" ] && [ ! -e "$TEST_FIRST_LOOKUP" ]; then
                   : > "$TEST_FIRST_LOOKUP"
                 elif [ -n "$TEST_PR_HEAD" ]; then
-                  printf '%s\\t%s\\n' "$TEST_PR_HEAD" '2026-10-08'
+                  printf '%s\\n' "$TEST_PR_HEAD"
                 fi
                 ;;
             esac
@@ -407,9 +533,11 @@ class ReleaseTests(unittest.TestCase):
         validate_package.validate(self.out, tag='v' + version)
         self.assertFalse(landing.exists())
         changelog = self.root / 'changelog.txt'
-        self.assertIn(b'Date: 2026-10-08\n', changelog.read_bytes())
-        self.assertIn(b'Fixed landing.', changelog.read_bytes())
-        self.assertTrue(changelog.read_bytes().endswith(history))
+        content = changelog.read_bytes()
+        self.assertTrue(content.endswith(history))
+        latest = content.removesuffix(history)
+        self.assertNotIn(b'\nDate: ', latest)
+        self.assertIn(b'Fixed landing.', latest)
         # Repeating with a branch that already consumed the notes does not push a new commit.
         git('checkout', '--detach', foreign_head)
         run_action(finalize, foreign_head, published_head).check_returncode()
@@ -445,10 +573,12 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(git('rev-parse', 'HEAD'), refreshed_main)
         run_action(finalize, refreshed_main, bumped_head).check_returncode()
         refreshed_head = git('rev-parse', 'HEAD')
-        self.assertIn(b'Date: 2026-10-08\n', changelog.read_bytes())
-        self.assertIn(b'No player-facing changes.', changelog.read_bytes())
-        self.assertNotIn(b'Fixed landing.', changelog.read_bytes()[:-len(history)])
-        self.assertTrue(changelog.read_bytes().endswith(history))
+        content = changelog.read_bytes()
+        self.assertTrue(content.endswith(history))
+        latest = content.removesuffix(history)
+        self.assertNotIn(b'\nDate: ', latest)
+        self.assertIn(b'No player-facing changes.', latest)
+        self.assertNotIn(b'Fixed landing.', latest)
         validate_package.validate(self.out, tag='v' + version)
         # A later main push can contain next-cycle notes while the release's actual
         # merge commit remains valid. A merge commit that retained a note fails.

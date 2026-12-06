@@ -45,8 +45,10 @@ def request_json(url, fields=None, archive=None, token=None):
 
 
 def find_mod(name):
+    # A listing lookup can cache the pre-upload state for 15 minutes.
+    listing = PORTAL + '/api/mods/' + urllib.parse.quote(name, safe='')
     try:
-        return request_json(PORTAL + '/api/mods/' + urllib.parse.quote(name, safe=''))
+        return request_json(f'{listing}?fresh={uuid.uuid4().hex}')
     except urllib.error.HTTPError as error:
         if error.code == 404:
             return None

@@ -37,10 +37,10 @@ Stable validation requires all pending files to have been consumed.
 
 After Release Please updates the release branch’s version files, the Release
 workflow assembles main’s notes into `changelog.txt` and removes the consumed
-files from the release PR. The preparation date is the UTC day GitHub opened
-that PR, which stays fixed during refreshes and retries. If there are no player
-notes, the new section says “No player-facing changes.” CI details stay in the
-GitHub notes.
+files from the release PR. The newest section has no date while the PR is open.
+Preparing the next release records the previous release's date in the tracked
+history. If there are no player notes, the new section says “No player-facing
+changes.” CI details stay in the GitHub notes.
 
 Add or correct notes through normal PRs on main. The automation rebuilds the
 release PR from the latest notes. Review both changelogs and wait for `CI result`
@@ -70,9 +70,11 @@ python3 tools/validate_package.py --tag "v$(cat .github/version.txt)"
 After the maintainer merges the release PR, the workflow validates the merged
 release commit before Release Please tags it. That commit remains the release
 source when later changes add notes for the next version.
-Publishing checks out that exact tag, validates it, and attaches only the addon
-ZIP and SHA256SUMS to GitHub. Both archive name and internal folder derive from
-the packaged info.json. Portal publication uses these same bytes. If the
+Publishing checks out that exact tag and fills the newest undated changelog
+section in the build checkout with the UTC merge date of the PR that produced
+the tagged commit. It validates the build and attaches only the addon ZIP and
+SHA256SUMS to GitHub. Both archive name and internal folder derive from the
+packaged info.json. Portal publication uses these same bytes. If the
 Factorio key is absent, GitHub publication succeeds and the job reports that the
 portal is not connected. A normal feature merge does not publish a stable mod.
 
@@ -177,12 +179,13 @@ lets you publish an existing stable GitHub release after connecting the portal.
 Do not bump the version or move a tag to retry.
 
 The workflow rejects draft/prerelease tags and tags outside main history. It
-rebuilds the exact tagged source and compares any existing GitHub assets byte for
-byte before proceeding. Different bytes fail instead of replacing the asset.
-On the portal, the same version is accepted as already complete only if its ZIP
-hash matches; a conflict fails. Publishing an older missing version after a
-newer portal version also fails. A network timeout may occur after the server
-accepts an upload, so retry the same tag to verify its state.
+rebuilds the tagged source using the same merge date and compares any existing
+GitHub assets byte for byte before proceeding. Older tags with a date already
+in the source keep that date. Different bytes fail instead of replacing the
+asset. On the portal, the same version is accepted as already complete only if
+its ZIP hash matches; a conflict fails. Publishing an older missing version
+after a newer portal version also fails. Listing requests bypass the CDN cache
+so verification can see an accepted upload as soon as the portal lists it.
 
 ## Validation limits
 
