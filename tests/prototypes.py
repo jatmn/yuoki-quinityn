@@ -1252,21 +1252,32 @@ def module_flag(recipe, flag):
  if flag in recipe:
   return recipe[flag] is True
  return flag == 'allow_quality'
-# An alternate Quinityn recipe for an existing product must copy that product's
-# module flags. Set both flags on the Quinityn recipe; do not rely on defaults.
+# Name the vanilla recipe each alternate must match. Looking the base up by
+# product id misses recipes such as solid-fuel-from-light-oil.
+authored_alternates={
+ 'quinityn-low-density-structure':'low-density-structure',
+ 'quinityn-processing-unit':'processing-unit',
+}
+def yuoki_or_quinityn_product(name):
+ return name.startswith(('quinityn-','y-','y_','yi','ye','ypfw'))
 for name,recipe in R.items():
  if not name.startswith('quinityn-') or name in no_module_recipes or name=='quinityn-research-data':
   continue
  if name.endswith('-recycling'):
   continue
  results=recipe.get('results') or []
- if len(results)==1 and results[0]['name'] in R:
-  base=R[results[0]['name']]
-  for flag in ('allow_productivity','allow_quality'):
-   assert flag in recipe, name + ' must set ' + flag
-   assert module_flag(recipe, flag) is module_flag(base, flag), (
-    f'{name} must match {results[0]["name"]} {flag}'
-   )
+ if len(results)==1 and not yuoki_or_quinityn_product(results[0]['name']):
+  assert name in authored_alternates, (
+   name+' produces '+results[0]['name']+'; add it to authored_alternates with the vanilla recipe it must match'
+  )
+for name,base_name in sorted(authored_alternates.items()):
+ assert base_name in R, name+' comparison recipe '+base_name+' is missing'
+ recipe=R[name]
+ for flag in ('allow_productivity','allow_quality'):
+  assert flag in recipe, name+' must set '+flag
+  assert module_flag(recipe, flag) is module_flag(R[base_name], flag), (
+   f'{name} must match {base_name} {flag}'
+  )
 for name,slots in [('ye_fassembly1',3),('ye_fassembly2',3),('ye_fassembly_sp',2)]:
  machine=D['assembling-machine'][name]
  assert 'productivity' in machine['allowed_effects'],name
