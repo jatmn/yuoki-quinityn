@@ -336,6 +336,7 @@ class ReleaseTests(unittest.TestCase):
         remote = Path(self.temp.name) / 'origin.git'
         subprocess.run(['git', 'init', '--bare', '-q', str(remote)], check=True)
         git('remote', 'add', 'origin', str(remote))
+        git('push', '-q', 'origin', foreign_head + ':refs/heads/main')
         git('push', '-q', 'origin', branch)
         # Only gh's read-only PR lookup is simulated; checkout, finalization,
         # package validation, commit and fast-forward push are the real workflow.
@@ -350,7 +351,9 @@ class ReleaseTests(unittest.TestCase):
                   "$TEST_RELEASE_TITLE" "$TEST_RELEASE_MERGE"
                 ;;
               *)
-                if [ -n "$TEST_PR_HEAD" ]; then
+                if [ -n "$TEST_FIRST_LOOKUP" ] && [ ! -e "$TEST_FIRST_LOOKUP" ]; then
+                  : > "$TEST_FIRST_LOOKUP"
+                elif [ -n "$TEST_PR_HEAD" ]; then
                   printf '%s\\t%s\\n' "$TEST_PR_HEAD" '2026-10-08'
                 fi
                 ;;
@@ -358,7 +361,12 @@ class ReleaseTests(unittest.TestCase):
             """))
         gh.chmod(0o755)
         sleep = fake_bin / 'sleep'
-        sleep.write_text('#!/bin/sh\nexit 0\n')
+        sleep.write_text(textwrap.dedent("""\
+            #!/bin/sh
+            if [ -n "$TEST_ADVANCE_TO" ]; then
+              git push -q origin "$TEST_ADVANCE_TO:refs/heads/release-please--branches--main"
+            fi
+            """))
         sleep.chmod(0o755)
         workflow = (self.root / '.github/workflows/release.yml').read_text()
 
@@ -368,6 +376,7 @@ class ReleaseTests(unittest.TestCase):
             return subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script], cwd=self.root,
                                   env={**os.environ, 'PATH': str(fake_bin) + os.pathsep + os.environ['PATH'],
                                        'RUNNER_TEMP': self.temp.name, 'MAIN_SHA': main, 'TEST_PR_HEAD': head,
+                                       'EXPECT_RELEASE_PR': 'false',
                                        'TEST_RELEASE_MERGE': merge_sha,
                                        'TEST_RELEASE_TITLE': f'chore(main): release {version}',
                                        'GITHUB_OUTPUT': str(Path(self.temp.name) / 'outputs'), **env},
@@ -375,8 +384,13 @@ class ReleaseTests(unittest.TestCase):
 
         finalize = 'Finalize player notes on the verified release branch'
         git('checkout', '--detach', foreign_head)
+        run_action(finalize, foreign_head).check_returncode()
+        missing = run_action(finalize, foreign_head, EXPECT_RELEASE_PR='true')
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn(b'Could not verify the release PR head', missing.stdout)
         for head, succeeds in [(foreign_head, False), (trusted_head, True)]:
-            result = run_action(finalize, foreign_head, head)
+            result = run_action(finalize, foreign_head, head, EXPECT_RELEASE_PR='true',
+                                TEST_FIRST_LOOKUP=str(Path(self.temp.name) / 'first-lookup') if succeeds else '')
             self.assertEqual(result.returncode == 0, succeeds, result.stderr.decode())
             if not succeeds:
                 self.assertEqual(git('rev-parse', branch), trusted_head)
@@ -394,6 +408,14 @@ class ReleaseTests(unittest.TestCase):
         git('checkout', '--detach', foreign_head)
         run_action(finalize, foreign_head, published_head).check_returncode()
         self.assertEqual(git('rev-parse', 'HEAD'), published_head)
+        # GitHub's PR lookup can report the next head while the branch is still moving.
+        git('checkout', '--detach', published_head)
+        git('commit', '--allow-empty', '-qm', 'chore: advance the release ref')
+        advanced_head = git('rev-parse', 'HEAD')
+        git('checkout', '--detach', foreign_head)
+        run_action(finalize, foreign_head, advanced_head,
+                   TEST_ADVANCE_TO=advanced_head).check_returncode()
+        self.assertEqual(git('rev-parse', 'HEAD'), advanced_head)
 
         # Main withdraws the only note. Release Please rebuilds from the new base,
         # so the previous changelog is missing even if finalization needs a retry.
@@ -401,10 +423,16 @@ class ReleaseTests(unittest.TestCase):
         git('rm', '--', str(landing.relative_to(self.root)))
         git('commit', '-qm', 'docs: withdraw landing note')
         refreshed_main = git('rev-parse', 'HEAD')
+        git('push', '-q', 'origin', refreshed_main + ':refs/heads/main')
         self.bump(version)
         git('commit', '-qam', 'chore(main): refresh release ' + version)
         bumped_head = git('rev-parse', 'HEAD')
         git('push', '-q', '--force', 'origin', 'HEAD:refs/heads/' + branch)  # Local bare remote.
+        git('checkout', '--detach', foreign_head)
+        stale = run_action(finalize, foreign_head, bumped_head)
+        self.assertNotEqual(stale.returncode, 0)
+        self.assertIn(b'Current main must match the validated release base', stale.stdout)
+        self.assertEqual(git('ls-remote', 'origin', 'refs/heads/' + branch).split()[0], bumped_head)
         git('checkout', '--detach', refreshed_main)
         failed = run_action(finalize, refreshed_main, published_head)
         self.assertNotEqual(failed.returncode, 0)

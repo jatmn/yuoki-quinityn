@@ -83,6 +83,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           MAIN_SHA: ${{ steps.preflight.outputs.main }}
+          EXPECT_RELEASE_PR: ${{ steps.release.outputs.prs_created == 'true' }}
         run: |
           branch=release-please--branches--main
           release_pr() {
@@ -90,17 +91,29 @@ jobs:
               --json headRefOid,createdAt,isCrossRepository \
               --jq '[.[] | select(.isCrossRepository == false)][0] // empty | [.headRefOid, .createdAt[0:10]] | @tsv'
           }
-          pr="$(release_pr)"
-          if [ -z "$pr" ]; then exit 0; fi
-          git fetch origin "refs/heads/$branch"
           for attempt in {1..12}; do
-            IFS=$'\t' read -r head day <<< "$pr"
-            if [ "$(git rev-parse FETCH_HEAD)" = "$head" ]; then break; fi
-            echo "Waiting for GitHub to report the refreshed PR head (attempt $attempt)"
-            sleep 5
             pr="$(release_pr)"
+            if [ -n "$pr" ]; then
+              IFS=$'\t' read -r head day <<< "$pr"
+              if git fetch --no-tags origin "refs/heads/$branch" &&
+                 [ "$(git rev-parse FETCH_HEAD)" = "$head" ]; then
+                break
+              fi
+            elif [ "$attempt" -eq 1 ] && [ "$EXPECT_RELEASE_PR" != true ]; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 12 ]; then
+              echo '::error::Could not verify the release PR head.'
+              exit 1
+            fi
+            echo "Waiting for GitHub to report a matching release PR and branch head (attempt $attempt)"
+            sleep 5
           done
-          test "$(git rev-parse FETCH_HEAD)" = "$head"
+          current_main="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
+          if [ "$current_main" != "$MAIN_SHA" ] || ! git merge-base --is-ancestor "$MAIN_SHA" "$head"; then
+            echo '::error::Current main must match the validated release base. Retry the workflow from current main.'
+            exit 1
+          fi
           # The bot branch may update release metadata and remove consumed notes.
           # All other files must match the trusted main revision before checkout.
           git diff --quiet "$MAIN_SHA" "$head" -- . \
