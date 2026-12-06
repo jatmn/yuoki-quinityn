@@ -52,7 +52,7 @@ The game and DLC are separate requirements and are not included here.
 Bundled graphics
 ----------------
 thumbnail.png is downscaled from the repository's graphics/quinityn-landscape.png.
-The full-resolution landscape is excluded from release and nightly ZIPs.
+The full-resolution landscape is excluded from addon ZIPs.
 Both were AI-generated from a text description of this add-on's industrial landscape
 and purple unicomp seas, without reference images or copied game assets.
 They are concept artwork, not in-game screenshots.
@@ -86,9 +86,9 @@ thumbnails, captured with Factorio 2.1.21 and Space Age on 2026-10-09. They
 show installed Wube artwork rendered with Quinityn's prototype tints and
 assembly, including the sensor overlay. Wube-derived content retains Wube's
 rights and terms above and is excluded from the blanket CC license grant.
-These documentation images are excluded from release and nightly ZIPs;
-no raw game sprite sheets are redistributed. Capture settings and inspection
-results are recorded in docs/contributing/screenshots.md.
+The addon ZIPs exclude these documentation images. No raw game sprite sheets
+are redistributed. Capture settings and inspection results are recorded in
+docs/contributing/screenshots.md.
 
 Redistribution
 --------------

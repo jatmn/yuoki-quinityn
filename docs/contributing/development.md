@@ -134,7 +134,15 @@ recycling unlocks, completed research and unrelated recipe state are preserved.
 python3 tools/package.py --dependencies build/dependencies
 ```
 
-This produces the addon, Yuoki and Engines zip files plus `SHA256SUMS` under `build/dist`. Zip timestamps and ordering are deterministic. The addon package includes `LICENSE`, `NOTICE` and artwork provenance, and excludes tests, tooling, research docs, contributor/agent instructions, GitHub configuration and build output; those remain available in the repository. Release and nightly ZIPs also exclude the full-resolution README landscape (`graphics/quinityn-landscape.png`); the mod thumbnail and in-game graphics are included. Both dependency packages retain their source, graphics and upstream license files. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for change-specific validation and the [release guide](../maintainers/releases.md#publication-checks) for publication checks.
+This produces the addon, Yuoki and Engines ZIPs plus `SHA256SUMS` under
+`build/dist`. ZIP timestamps and ordering are deterministic. The addon ZIP
+includes `LICENSE`, `NOTICE`, artwork provenance, the mod thumbnail and in-game
+graphics. Tests, tooling, research docs, contributor and agent instructions,
+GitHub configuration, build output and the full-resolution README landscape
+(`graphics/quinityn-landscape.png`) are excluded. Both dependency packages
+retain their source, graphics and upstream license files. See
+[CONTRIBUTING.md](../../CONTRIBUTING.md) for change-specific validation and the
+[release guide](../maintainers/releases.md#publication-checks) for publication checks.
 
 For the addon alone:
 
@@ -146,9 +154,8 @@ Ordinary development keeps the last stable source version. Add player-facing
 notes in a new file under `changelog/unreleased/`. The release workflow assigns
 version and date headers. Development packages combine pending notes into a
 numeric upcoming-patch section without changing tracked source files.
-GitHub-only nightlies use the upcoming patch version and require replacing
-earlier snapshots of the same version. See [releases and nightlies](../maintainers/releases.md)
-for the version policy, credentials, publication and retries. The historical
+See the [release guide](../maintainers/releases.md) for the version policy,
+credentials, publication and retries. The historical
 `v0.1.0-preview.2` tag and its 0.1.0 mod ZIP remain unchanged.
 
 ## Lightweight CI
@@ -239,8 +246,8 @@ and its bytes, required entrypoints/notices, developer-file exclusions and the
 SHA256 checksum. It also validates Factorio changelog formatting and matching
 version records. Python CI runs `python3 tools/test_releases.py` for release
 packages and simulated portal upload responses. The addon ZIP/checksum is
-attached to its validation workflow run for seven days; publishing is handled
-by the separate release/nightly workflows. These checks do not prove game API usage,
+attached to its validation workflow run for seven days. The Release workflow
+handles stable publication. These checks do not prove game API usage,
 recipe correctness, graphics rendering or gameplay.
 
 Python CI also runs `python3 tools/test_ci_changes.py`, a standard-library CI

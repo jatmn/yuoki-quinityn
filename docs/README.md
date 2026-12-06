@@ -34,13 +34,13 @@ link directly to Factorio's recipe and item information.
 - [Validation record](contributing/validation.md): recorded evidence and its limits.
 - [Creature screenshot capture](contributing/screenshots.md): graphical-client
   setup, capture checklist and the pending enemy gallery.
-- [Releases and nightlies](maintainers/releases.md): release review, publication
+- [Release guide](maintainers/releases.md) for release review, publication
   checks, credentials and retries, including [Mod Portal integration](maintainers/releases.md#mod-portal-integration).
 
 ## Records and release history
 
 - [Player changelog](../changelog.txt): pending changes followed by numbered history.
-- [GitHub releases](https://github.com/jatmn/yuoki-quinityn/releases): downloadable snapshots.
+- [GitHub releases](https://github.com/jatmn/yuoki-quinityn/releases) for versioned downloads.
 - [Compact engine-test results](test-results.txt).
 - [Recipe unlock manifest](recipe-unlocks.json).
 - [Historical forum index](forum-index.json).

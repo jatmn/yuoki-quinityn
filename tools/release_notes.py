@@ -77,7 +77,7 @@ def next_patch(version):
 def render(history, version, notes, *, development=True):
     header = SEPARATOR + f'Version: {version}\n'
     if development:
-        header += '  Info:\n    - Development snapshot; see its GitHub release for build details.\n'
+        header += '  Info:\n    - Development snapshot.\n'
     elif not notes:
         notes = '  Info:\n    - No player-facing changes.\n'
     return header + notes + history
