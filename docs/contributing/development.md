@@ -174,7 +174,9 @@ Edits to `prototypes/sprite_layer.lua` or its callers
 `prototypes/stomp-a-trons.lua` also run that Python job. Graphics walks call
 `sprite_layer(value)`. Requiring `width` or `size` as well leaves filename-only
 layers untinted. Only the enemy walk may call `sprite_layer(value, true)`,
-because it also meets sounds.
+because it also meets sounds. That Python job installs Lua 5.2 and runs the
+Cimota, stomp, and enemy walks, so a width-or-size check written after
+`sprite_layer(value)` still fails.
 Topic branch pushes do not trigger duplicate runs, and a new update cancels the
 superseded CI run for that PR; each push to `main` has its own concurrency group,
 so a later documentation-only push cannot cancel an earlier push's full Lua checks.
