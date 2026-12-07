@@ -500,18 +500,27 @@ def sprite_walk_program(root, parts):
     if 'stomp' in parts:
         checks.append(textwrap.dedent(f"""\
             local function expect_stomp(layer, label)
-              local edited = false
+              local edited = nil
               sprites(layer, function(sprite)
-                edited = true
+                if edited ~= nil then
+                  error(label .. " tinted a nested record after the enclosing layer. "
+                    .. "Stripe records are not sprites (#41, cd7c6f7).", 0)
+                end
+                edited = sprite
                 sprite.tint = {{ 1, 1, 1 }}
               end)
-              if not edited then
-                error(label .. " {UNTINTED}", 0)
+              if edited ~= layer then
+                error(label .. " {UNTINTED} Tint the enclosing layer. "
+                  .. "A tint on a nested stripe record does not count.", 0)
               end
             end
             expect_stomp({{ filename = "torso.png" }}, "stomp filename layer")
             expect_stomp({{ filenames = {{ "torso.png" }} }}, "stomp filenames layer")
-            expect_stomp({{ stripes = {{ {{ filename = "torso.png" }} }} }}, "stomp stripes layer")
+            local striped = {{ stripes = {{ {{ filename = "torso.png" }} }} }}
+            expect_stomp(striped, "stomp stripes layer")
+            if striped.stripes[1].tint ~= nil then
+              error("stomp walk tinted a stripe record. Stripe records are not sprites (#41, cd7c6f7).", 0)
+            end
             local shadow = {{ filename = "shadow.png", draw_as_shadow = true }}
             local shadow_edited = false
             sprites(shadow, function()
@@ -646,6 +655,27 @@ class SpriteLayerTests(unittest.TestCase):
             (proto / 'enemies.lua').write_text(enemies)
             with self.assertRaisesRegex(AssertionError, 'filename-only sound'):
                 run_sprite_walks(root, ('enemies',))
+
+    def test_stomp_descent_into_a_stripe_record_does_not_count_as_tint(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            proto = root / 'prototypes'
+            proto.mkdir()
+            repo = ROUTER.parents[1]
+            shutil.copy(repo / 'prototypes/sprite_layer.lua', proto / 'sprite_layer.lua')
+            stomp = (repo / 'prototypes/stomp-a-trons.lua').read_text()
+            early_return = (
+                '    return\n'
+                '  end\n'
+                '  for _, child in pairs(value) do\n'
+                '    sprites(child, edit)\n'
+            )
+            if early_return not in stomp:
+                raise AssertionError('stomp sprites() no longer returns at the enclosing layer')
+            stomp = stomp.replace(early_return, early_return.replace('    return\n', '', 1), 1)
+            (proto / 'stomp-a-trons.lua').write_text(stomp)
+            with self.assertRaisesRegex(AssertionError, 'nested record'):
+                run_sprite_walks(root, ('stomp',))
 
 
 if __name__ == '__main__':
