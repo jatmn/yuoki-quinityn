@@ -37,15 +37,20 @@ Stable validation requires all pending files to have been consumed.
 
 After Release Please updates the release branch’s version files, the Release
 workflow assembles main’s notes into `changelog.txt` and removes the consumed
-files from the release PR. It records the UTC day of that preparation, the
-same way [jatz-distribution](https://github.com/jatmn/jatz-distribution) does.
-A later refresh keeps that first preparation date, including when Release
-Please rebuilds the branch from main. The dated commit stays reachable at
-`refs/quinityn/preparation`, so a retry after that rebuild still finds the
-date. If there are no player notes, the new
-section says “No player-facing changes.” CI details stay in the GitHub notes.
-`docs/CHANGELOG.md` is still Release Please’s file. Its heading date is the day
-Release Please generates that heading.
+files from the release PR. Each refresh writes the Pacific calendar day
+(`TZ=America/Los_Angeles date +%F`) on that newest section and in the top-level
+`date` field of `info.json`, adding the field when it is absent. Both files
+receive that same day. A later refresh overwrites both. A local retry of
+the tool without `--notes-from` keeps the prepared day; the workflow always
+passes `--notes-from`. Older released sections
+keep the dates already recorded, including v0.1.4 at `2026-12-06`. If there are
+no player notes, the new section says “No player-facing changes.” CI details
+stay in the GitHub notes. `docs/CHANGELOG.md` is still Release Please’s file.
+Its heading date is the day Release Please generates that heading.
+`tools/release_metadata.py` is the command the other Factorio repos run. Paths
+and the timezone default to this layout and `America/Los_Angeles`. A repo that
+differs puts overrides in `tools/release-metadata.json` (`timezone`, `info`,
+`changelog`, `notes`, `version_file`, `manifest`) or passes `--config`.
 
 Add or correct notes through normal PRs on main. The automation rebuilds the
 release PR from the latest notes. Review both changelogs and wait for `CI result`
@@ -75,15 +80,13 @@ python3 tools/validate_package.py --tag "v$(cat .github/version.txt)"
 After the maintainer merges the release PR, the workflow validates the merged
 release commit before Release Please tags it. That commit remains the release
 source when later changes add notes for the next version. The player changelog
-date is already in that commit.
+date and the `info.json` date are already in that commit.
 
-Publishing checks out that exact tag. A section that already has a date keeps
-it. A section left undated by a tag cut before preparation dates were recorded
-is filled in the build checkout with the UTC merge date of the PR that produced
-the tagged commit. It validates the build and attaches only the addon ZIP and
-SHA256SUMS to GitHub. Both archive name and internal folder derive from the
-packaged info.json. Portal publication uses these same bytes. If the
-Factorio key is absent, GitHub publication succeeds and the job reports that the
+Publishing checks out that exact tag and packages those committed dates. The
+ZIP and the GitHub release use that day. It validates the build and attaches
+only the addon ZIP and SHA256SUMS to GitHub. Both archive name and internal
+folder derive from the packaged info.json. Portal publication uses these same
+bytes. If the Factorio key is absent, GitHub publication succeeds and the job reports that the
 portal is not connected. A normal feature merge does not publish a stable mod.
 
 The release workflow calls publishing directly: a release created using
@@ -148,12 +151,11 @@ lets you publish an existing stable GitHub release after connecting the portal.
 Do not bump the version or move a tag to retry.
 
 The workflow rejects draft/prerelease tags and tags outside main history. It
-rebuilds the tagged source using the same merge date and compares any existing
-GitHub assets byte for byte before proceeding. Older tags with a date already
-in the source keep that date. Different bytes fail instead of replacing the
-asset. On the portal, the same version is accepted as already complete only if
-its ZIP hash matches; a conflict fails. Publishing an older missing version
-after a newer portal version also fails. Listing requests bypass the CDN cache
+rebuilds the tagged source with the date committed on that tag and compares any
+existing GitHub assets byte for byte before proceeding. Different bytes fail
+instead of replacing the asset. On the portal, the same version is accepted as
+already complete only if its ZIP hash matches; a conflict fails. Publishing an
+older missing version after a newer portal version also fails. Listing requests bypass the CDN cache
 so verification can see an accepted upload as soon as the portal lists it.
 
 ## Validation limits

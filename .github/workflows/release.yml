@@ -74,41 +74,6 @@ jobs:
           python3 tools/package.py --output "$output"
           python3 tools/validate_package.py --output "$output" --tag "$tag"
           git checkout --detach "$main"
-      - name: Remember a preparation date already on the release branch
-        id: prepared
-        run: |
-          branch=release-please--branches--main
-          prep=refs/quinityn/preparation
-          version=""
-          day=""
-          dated=""
-          changelog_date() {
-            python3 -c 'import sys; sys.path.insert(0, "tools"); from release_notes import preparation_date; print(preparation_date(sys.stdin.read(), sys.argv[1]) or "")' "$1"
-          }
-          # Release Please force-pushes this branch from main and drops the
-          # changelog section written by an earlier finalize. Keep that commit
-          # on refs/quinityn/preparation so a later run can still read its date.
-          if git fetch --no-tags origin "refs/heads/$branch"; then
-            version="$(git show FETCH_HEAD:.github/version.txt | tr -d '[:space:]')"
-            day="$(git show FETCH_HEAD:changelog.txt | changelog_date "$version")"
-            if printf '%s' "$day" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
-              dated="$(git rev-parse FETCH_HEAD)"
-            fi
-          fi
-          if [ -z "$dated" ] && [ -n "$version" ] && git fetch --no-tags origin "$prep"; then
-            prior_version="$(git show FETCH_HEAD:.github/version.txt | tr -d '[:space:]')"
-            if [ "$prior_version" = "$version" ]; then
-              day="$(git show FETCH_HEAD:changelog.txt | changelog_date "$version")"
-              if printf '%s' "$day" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
-                dated="$(git rev-parse FETCH_HEAD)"
-              fi
-            fi
-          fi
-          if [ -n "$dated" ]; then
-            git push --force origin "$dated:$prep"
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "date=$day" >> "$GITHUB_OUTPUT"
       - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
         id: release
         with:
@@ -121,8 +86,6 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           MAIN_SHA: ${{ steps.preflight.outputs.main }}
           EXPECT_RELEASE_PR: ${{ steps.release.outputs.prs_created == 'true' }}
-          PREPARED_VERSION: ${{ steps.prepared.outputs.version }}
-          PREPARED_DATE: ${{ steps.prepared.outputs.date }}
         run: |
           branch=release-please--branches--main
           pr_head() {
@@ -175,32 +138,21 @@ jobs:
             mkdir "$notes/changelog"
             cp -a -- changelog/unreleased "$notes/changelog/"
           fi
-          version="$(git show "$head:.github/version.txt" | tr -d '[:space:]')"
-          day=""
-          if [ "$PREPARED_VERSION" = "$version" ] && printf '%s' "$PREPARED_DATE" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
-            day="$PREPARED_DATE"
-          fi
-          if ! printf '%s' "$day" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
-            day="$(date -u +%F)"
-          fi
           git checkout -B "$branch" "$head"
-          python3 tools/release_notes.py --date "$day" --notes-from "$notes"
+          # Last refresh wins. The same Pacific day is written into the newest
+          # changelog section and info.json. Older sections stay as recorded.
+          python3 tools/release_metadata.py --date "$(TZ=America/Los_Angeles date +%F)" --notes-from "$notes"
           python3 tools/package.py
           python3 tools/validate_package.py --tag "v$(cat .github/version.txt)"
-          if git diff --quiet -- changelog.txt changelog/unreleased; then
-            git push --force origin "HEAD:refs/quinityn/preparation"
-            exit 0
-          fi
+          if git diff --quiet -- changelog.txt info.json changelog/unreleased; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add changelog.txt
+          git add -- changelog.txt info.json
           if [ -n "$(git ls-files -- changelog/unreleased)" ]; then
             git add -u -- changelog/unreleased
           fi
           git commit -m 'chore: finalize player changelog metadata'
           git push origin "HEAD:refs/heads/$branch"
-          # The rebuilt release commit does not descend from the previous dated commit.
-          git push --force origin "HEAD:refs/quinityn/preparation"
 
   publish:
     needs: release
