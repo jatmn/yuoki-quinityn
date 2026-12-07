@@ -536,6 +536,7 @@ class ReleaseTests(unittest.TestCase):
         latest = content.removesuffix(history)
         self.assertIn(b'\nDate: ' + datetime.now(timezone.utc).date().isoformat().encode() + b'\n', latest)
         self.assertIn(b'Fixed landing.', latest)
+        first_day = latest.split(b'Date: ', 1)[1][:10]
         # Repeating with a branch that already consumed the notes does not push a new commit.
         git('checkout', '--detach', foreign_head)
         run_action(finalize, foreign_head, published_head).check_returncode()
@@ -569,12 +570,17 @@ class ReleaseTests(unittest.TestCase):
         failed = run_action(finalize, refreshed_main, published_head)
         self.assertNotEqual(failed.returncode, 0)
         self.assertEqual(git('rev-parse', 'HEAD'), refreshed_main)
+        # A later UTC day must not replace the date already prepared for this version.
+        date_cmd = fake_bin / 'date'
+        date_cmd.write_text('#!/bin/sh\nprintf %s\\n 2099-01-01\n')
+        date_cmd.chmod(0o755)
         run_action(finalize, refreshed_main, bumped_head).check_returncode()
         refreshed_head = git('rev-parse', 'HEAD')
         content = changelog.read_bytes()
         self.assertTrue(content.endswith(history))
         latest = content.removesuffix(history)
-        self.assertIn(b'\nDate: ' + datetime.now(timezone.utc).date().isoformat().encode() + b'\n', latest)
+        self.assertIn(b'\nDate: ' + first_day + b'\n', latest)
+        self.assertNotIn(b'2099-01-01', content)
         self.assertIn(b'No player-facing changes.', latest)
         self.assertNotIn(b'Fixed landing.', latest)
         validate_package.validate(self.out, tag='v' + version)

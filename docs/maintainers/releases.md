@@ -39,10 +39,11 @@ After Release Please updates the release branch’s version files, the Release
 workflow assembles main’s notes into `changelog.txt` and removes the consumed
 files from the release PR. It records the UTC day of that preparation, the
 same way [jatz-distribution](https://github.com/jatmn/jatz-distribution) does.
-A later refresh of the release PR keeps the first preparation date. If there
-are no player notes, the new section says “No player-facing changes.” CI
-details stay in the GitHub notes. `docs/CHANGELOG.md` is still Release Please’s
-file; its heading date is the day the GitHub release is created.
+A later refresh keeps that first preparation date, including when Release
+Please rebuilds the branch from main. If there are no player notes, the new
+section says “No player-facing changes.” CI details stay in the GitHub notes.
+`docs/CHANGELOG.md` is still Release Please’s file. Its heading date is the day
+Release Please generates that heading.
 
 Add or correct notes through normal PRs on main. The automation rebuilds the
 release PR from the latest notes. Review both changelogs and wait for `CI result`

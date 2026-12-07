@@ -74,6 +74,20 @@ jobs:
           python3 tools/package.py --output "$output"
           python3 tools/validate_package.py --output "$output" --tag "$tag"
           git checkout --detach "$main"
+      - name: Remember a preparation date already on the release branch
+        id: prepared
+        run: |
+          branch=release-please--branches--main
+          version=""
+          day=""
+          # Release Please force-pushes this branch from main and drops the
+          # changelog section written by an earlier finalize.
+          if git fetch --no-tags origin "refs/heads/$branch"; then
+            version="$(git show FETCH_HEAD:.github/version.txt | tr -d '[:space:]')"
+            day="$(git show FETCH_HEAD:changelog.txt | python3 -c 'import sys; sys.path.insert(0, "tools"); from release_notes import preparation_date; print(preparation_date(sys.stdin.read(), sys.argv[1]) or "")' "$version")"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "date=$day" >> "$GITHUB_OUTPUT"
       - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
         id: release
         with:
@@ -86,6 +100,8 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           MAIN_SHA: ${{ steps.preflight.outputs.main }}
           EXPECT_RELEASE_PR: ${{ steps.release.outputs.prs_created == 'true' }}
+          PREPARED_VERSION: ${{ steps.prepared.outputs.version }}
+          PREPARED_DATE: ${{ steps.prepared.outputs.date }}
         run: |
           branch=release-please--branches--main
           pr_head() {
@@ -138,8 +154,21 @@ jobs:
             mkdir "$notes/changelog"
             cp -a -- changelog/unreleased "$notes/changelog/"
           fi
+          version="$(git show "$head:.github/version.txt" | tr -d '[:space:]')"
+          day=""
+          if [ "$PREPARED_VERSION" = "$version" ] && printf '%s' "$PREPARED_DATE" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+            day="$PREPARED_DATE"
+          elif git show-ref --verify --quiet "refs/heads/$branch"; then
+            prior_version="$(git show "refs/heads/$branch:.github/version.txt" 2>/dev/null | tr -d '[:space:]' || true)"
+            if [ "$prior_version" = "$version" ]; then
+              day="$(git show "refs/heads/$branch:changelog.txt" | python3 -c 'import sys; sys.path.insert(0, "tools"); from release_notes import preparation_date; print(preparation_date(sys.stdin.read(), sys.argv[1]) or "")' "$version")"
+            fi
+          fi
+          if ! printf '%s' "$day" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+            day="$(date -u +%F)"
+          fi
           git checkout -B "$branch" "$head"
-          python3 tools/release_notes.py --date "$(date -u +%F)" --notes-from "$notes"
+          python3 tools/release_notes.py --date "$day" --notes-from "$notes"
           python3 tools/package.py
           python3 tools/validate_package.py --tag "v$(cat .github/version.txt)"
           if git diff --quiet -- changelog.txt changelog/unreleased; then exit 0; fi
