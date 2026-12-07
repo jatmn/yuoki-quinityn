@@ -8,6 +8,7 @@ import re
 import subprocess
 import zipfile
 from package import development_files
+import release_metadata
 from release_notes import collect_notes, note_files, released_history
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -83,6 +84,8 @@ def validate(output, tag=None):
     validate_changelog(history, info['version'])
     if tag is not None and pending:
         raise ValueError('Stable releases must finalize pending player notes before tagging')
+    if tag is not None:
+        release_metadata.require_stable_dates(info, history)
     overrides = development_files(info, history, collect_notes(pending))
     if overrides:
         info = json.loads(overrides['info.json'])

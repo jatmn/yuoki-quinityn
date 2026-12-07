@@ -40,17 +40,21 @@ Stable validation requires all pending files to have been consumed.
 
 After Release Please updates the release branch’s version files, the Release
 workflow assembles main’s notes into `changelog.txt` and removes the consumed
-files from the release PR. Each refresh writes the Pacific calendar day
-(`TZ=America/Los_Angeles date +%F`) on that newest section and in the top-level
-`date` field of `info.json`, adding the field when it is absent. Both files
-receive that same day. A later refresh overwrites both. A local retry of
-the tool without `--notes-from` copies the prepared section's day into
-`info.json` and does not pick a new day. The workflow always
-passes `--notes-from`. Older released sections
-keep the dates already recorded, including v0.1.4 at `2026-12-06`. If there are
-no player notes, the new section says “No player-facing changes.” CI details
-stay in the GitHub notes. `docs/CHANGELOG.md` is still Release Please’s file.
-Its heading date is the day Release Please generates that heading.
+files from the release PR. Each refresh writes one calendar day on that newest
+section and in the top-level `date` field of `info.json`, adding the field when
+it is absent. The command computes that day in the configured timezone, which
+defaults to `America/Los_Angeles`. `--date` overrides it. The workflow calls
+`tools/release_metadata.py --notes-from` and does not pass a shell date, so a
+timezone in `tools/release-metadata.json` is the one that is used. Both files
+receive that same day. A later refresh overwrites both. A local retry of the
+tool without `--notes-from` copies a prepared `YYYY-MM-DD` into `info.json` and
+does not pick a new day. When that section has no copyable day, the retry
+removes a stale `info.json` date and leaves the changelog text as written. The
+workflow always passes `--notes-from`. Older released sections keep the dates
+already recorded, including v0.1.4 at `2026-12-06`. If there are no player
+notes, the new section says “No player-facing changes.” CI details stay in the
+GitHub notes. `docs/CHANGELOG.md` is still Release Please’s file. Its heading
+date is the day Release Please generates that heading.
 `tools/release_metadata.py` is the command the other Factorio repos run. Paths
 and the timezone default to this layout and `America/Los_Angeles`. A repo that
 differs puts overrides in `tools/release-metadata.json` (`timezone`, `info`,
@@ -89,7 +93,10 @@ date and the `info.json` date are already in that commit.
 Publishing checks out that exact tag and packages those committed dates. The
 refresh day is the changelog `Date:` line and the `info.json` `date` inside
 the attached ZIP. Release Please opens the GitHub release from the merged
-pull request. This job validates the build and attaches only the addon ZIP
+pull request. Validation of a stable tag fails when the newest changelog
+section has no date, and when a `YYYY-MM-DD` date on that section is missing
+from `info.json` or differs from it. A legacy Factorio date does not require
+`info.json` to gain a date. This job then attaches only the addon ZIP
 and SHA256SUMS. Both the archive name and the internal folder derive from
 the packaged info.json. Portal publication uses these same bytes. If the Factorio key is absent, GitHub publication succeeds and the job reports that the
 portal is not connected. A normal feature merge does not publish a stable mod.

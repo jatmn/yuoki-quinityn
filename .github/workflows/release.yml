@@ -139,9 +139,11 @@ jobs:
             cp -a -- changelog/unreleased "$notes/changelog/"
           fi
           git checkout -B "$branch" "$head"
-          # Last refresh wins. The same Pacific day is written into the newest
-          # changelog section and info.json. Older sections stay as recorded.
-          python3 tools/release_metadata.py --date "$(TZ=America/Los_Angeles date +%F)" --notes-from "$notes"
+          # Last refresh wins. finalize writes today in the configured timezone
+          # (America/Los_Angeles unless tools/release-metadata.json overrides it)
+          # into the newest changelog section and info.json. --date can override
+          # that day; this job does not pass one. Older sections stay as recorded.
+          python3 tools/release_metadata.py --notes-from "$notes"
           python3 tools/package.py
           python3 tools/validate_package.py --tag "v$(cat .github/version.txt)"
           if git diff --quiet -- changelog.txt info.json changelog/unreleased; then exit 0; fi

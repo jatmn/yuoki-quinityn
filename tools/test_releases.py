@@ -520,35 +520,41 @@ class ReleaseTests(unittest.TestCase):
             fi
             """))
         sleep.chmod(0o755)
-        date_cmd = fake_bin / 'date'
-        date_cmd.write_text(textwrap.dedent("""\
-            #!/bin/sh
-            if [ "$1" != "+%F" ]; then
-              echo "unexpected date arguments: $*" >&2
-              exit 1
-            fi
-            if [ "$TZ" = "America/Los_Angeles" ]; then
-              printf '%s\\n' "$TEST_PACIFIC_DAY"
-              exit 0
-            fi
-            printf '%s\\n' "$TEST_UTC_DAY"
+        # The workflow runs the real metadata command. This clock makes 07:30 UTC
+        # the previous Pacific day, so a shell UTC date cannot satisfy the asserts.
+        (Path(self.temp.name) / 'sitecustomize.py').write_text(textwrap.dedent("""\
+            import os
+            import datetime as datetime_module
+            _datetime = datetime_module.datetime
+
+            class FrozenDateTime(_datetime):
+                @classmethod
+                def now(cls, tz=None):
+                    raw = os.environ.get('TEST_CLOCK')
+                    if not raw:
+                        return _datetime.now(tz)
+                    instant = _datetime.fromisoformat(raw)
+                    if tz is not None:
+                        return instant.astimezone(tz)
+                    return instant
+
+            datetime_module.datetime = FrozenDateTime
             """))
-        date_cmd.chmod(0o755)
         workflow = (self.root / '.github/workflows/release.yml').read_text()
-        self.assertIn('TZ=America/Los_Angeles date +%F', workflow)
-        self.assertNotIn('date -u +%F', workflow)
+        python_path = str(self.temp.name) + os.pathsep + os.environ.get('PYTHONPATH', '')
 
         def run_action(name, main, head='', merge_sha='', **env):
             section = workflow.split(f'      - name: {name}\n')[1].split('\n      - ', 1)[0]
             script = textwrap.dedent(section.split('        run: |\n')[1].split('\n  publish:')[0])
             return subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script], cwd=self.root,
                                   env={**os.environ, 'PATH': str(fake_bin) + os.pathsep + os.environ['PATH'],
+                                       'PYTHONPATH': python_path,
                                        'RUNNER_TEMP': self.temp.name, 'MAIN_SHA': main, 'TEST_PR_HEAD': head,
                                        'EXPECT_RELEASE_PR': 'false',
                                        'TEST_RELEASE_MERGE': merge_sha,
                                        'TEST_RELEASE_TITLE': f'chore(main): release {version}',
                                        'GITHUB_OUTPUT': str(Path(self.temp.name) / 'outputs'),
-                                       'TEST_PACIFIC_DAY': '2026-12-06', 'TEST_UTC_DAY': '2026-12-07', **env},
+                                       'TEST_CLOCK': '2026-12-07T07:30:00+00:00', **env},
                                   capture_output=True)
 
         finalize = 'Finalize player notes on the verified release branch'
@@ -612,7 +618,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(git('rev-parse', 'HEAD'), refreshed_main)
         # Release Please rebuilt the branch from main, dropping the previous pending date.
         # This later Pacific day overwrites that pending section and info.json together.
-        rebuilt = run_action(finalize, refreshed_main, bumped_head, TEST_PACIFIC_DAY='2026-12-07')
+        rebuilt = run_action(finalize, refreshed_main, bumped_head, TEST_CLOCK='2026-12-08T07:30:00+00:00')
         self.assertEqual(rebuilt.returncode, 0, rebuilt.stderr.decode() + rebuilt.stdout.decode())
         refreshed_head = git('rev-parse', 'HEAD')
         content = changelog.read_bytes()
@@ -722,7 +728,10 @@ class ReleaseTests(unittest.TestCase):
 
     def test_info_json_gains_a_date_when_the_key_is_missing(self):
         info_path = self.root / 'info.json'
-        original = info_path.read_text()
+        info = json.loads(info_path.read_text())
+        info.pop('date', None)
+        original = json.dumps(info, indent=2) + '\n'
+        info_path.write_text(original)
         self.assertNotIn('"date"', original)
         release_metadata.write_info_date(self.root, '2026-12-07', release_metadata.LAYOUT)
         self.assertEqual(info_path.read_text().replace('  "date": "2026-12-07",\n', ''), original)
@@ -763,6 +772,35 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotIn('2026-12-08', text.split(SEPARATOR, 2)[1])
         self.assertEqual(json.loads((self.root / 'info.json').read_text())['date'], '2026-12-07')
         self.assertIn('Date: 2026-12-06\n', text.split(SEPARATOR, 2)[2])
+
+    def test_finalize_uses_the_configured_timezone_and_date_overrides_it(self):
+        """--now follows tools config. --date replaces that day."""
+        major, minor, patch_number = map(int, self.version.split('.'))
+        self.bump(f'{major}.{minor}.{patch_number + 1}')
+        config = self.root / 'tools/release-metadata.json'
+        config.write_text(json.dumps({'timezone': 'Pacific/Auckland'}))
+        clock = '2026-12-07T07:30:00+00:00'
+        subprocess.run(
+            [sys.executable, 'tools/release_metadata.py', '--now', clock, '--config', str(config)],
+            cwd=self.root, check=True, capture_output=True,
+        )
+        text = (self.root / 'changelog.txt').read_text()
+        # 07:30 UTC is still 2026-12-06 in Los Angeles and already 2026-12-07 in Auckland.
+        self.assertEqual(release_metadata.pacific_today(
+            datetime(2026, 12, 7, 7, 30, tzinfo=timezone.utc)), '2026-12-06')
+        self.assertIn('Date: 2026-12-07\n', text.split(SEPARATOR, 2)[1])
+        self.assertNotIn('Date: 2026-12-06', text.split(SEPARATOR, 2)[1])
+        self.assertEqual(json.loads((self.root / 'info.json').read_text())['date'], '2026-12-07')
+        self.bump(f'{major}.{minor}.{patch_number + 2}')
+        subprocess.run(
+            [sys.executable, 'tools/release_metadata.py', '--date', '2026-01-02', '--now', clock,
+             '--config', str(config)],
+            cwd=self.root, check=True, capture_output=True,
+        )
+        refreshed = (self.root / 'changelog.txt').read_text()
+        self.assertIn('Date: 2026-01-02\n', refreshed.split(SEPARATOR, 2)[1])
+        self.assertIn('Date: 2026-12-07\n', refreshed.split(SEPARATOR, 2)[2])
+        self.assertEqual(json.loads((self.root / 'info.json').read_text())['date'], '2026-01-02')
 
     def test_snapshot_after_a_dated_release_omits_that_date(self):
         major, minor, patch_number = map(int, self.version.split('.'))
@@ -811,12 +849,113 @@ class ReleaseTests(unittest.TestCase):
         self.assertTrue(lines[2].startswith('Date: '))
         lines[2] = 'Date: 06. 12. 2026\n'
         changelog.write_text(''.join(lines))
-        before_info = info_path.read_text()
+        info = json.loads(info_path.read_text())
+        info.pop('date', None)
+        before_info = json.dumps(info, indent=2) + '\n'
+        info_path.write_text(before_info)
         self.assertNotIn('"date"', before_info)
         release_metadata.finalize(self.root, '2026-12-07')
         self.assertEqual(changelog.read_text(), ''.join(lines))
         self.assertEqual(info_path.read_text(), before_info)
         self.assertNotIn('2026-12-07', changelog.read_text())
+
+    def test_local_retry_clears_a_stale_info_date_when_it_cannot_copy_one(self):
+        """A prepared section without YYYY-MM-DD drops a leftover info.json date."""
+        changelog = self.root / 'changelog.txt'
+        info_path = self.root / 'info.json'
+        original_lines = changelog.read_text().splitlines(keepends=True)
+        self.assertTrue(original_lines[2].startswith('Date: '))
+        original_info = info_path.read_text()
+        cases = ('Date: 06. 12. 2026\n', None, 'Date: 2031-02-31\n', 'Date: 20310203\n')
+        for replacement in cases:
+            with self.subTest(replacement=replacement):
+                lines = list(original_lines)
+                if replacement is None:
+                    del lines[2]
+                else:
+                    lines[2] = replacement
+                changelog.write_text(''.join(lines))
+                info_path.write_text(original_info)
+                release_metadata.write_info_date(self.root, '2026-12-01', release_metadata.LAYOUT)
+                release_metadata.finalize(self.root, '2026-12-08')
+                self.assertEqual(changelog.read_text(), ''.join(lines))
+                self.assertNotIn('date', json.loads(info_path.read_text()))
+                self.assertNotIn('2026-12-08', changelog.read_text())
+                self.assertNotIn('2026-12-01', changelog.read_text())
+
+    def test_interrupted_metadata_write_leaves_both_files_intact(self):
+        """A failed replace does not truncate changelog.txt or info.json."""
+        original = (self.root / 'changelog.txt').read_bytes()
+        major, minor, patch_number = map(int, self.version.split('.'))
+        self.bump(f'{major}.{minor}.{patch_number + 1}')
+        replaced = []
+        real_replace = os.replace
+
+        def record(src, dst):
+            replaced.append(Path(dst).name)
+            return real_replace(src, dst)
+
+        with patch.object(release_metadata.os, 'replace', side_effect=record):
+            release_metadata.finalize(self.root, '2026-12-06')
+        self.assertEqual(replaced, ['changelog.txt', 'info.json'])
+        changelog = (self.root / 'changelog.txt').read_bytes()
+        info = (self.root / 'info.json').read_bytes()
+        snapshot = Path(self.temp.name) / 'interrupted-notes'
+        (snapshot / NOTES).mkdir(parents=True)
+        (snapshot / 'changelog.txt').write_bytes(original)
+        (snapshot / NOTES / 'landing.txt').write_text('  Changes:\n    - Added a landing note.\n')
+        with patch.object(release_metadata.os, 'replace', side_effect=OSError('interrupted replace')):
+            with self.assertRaises(OSError):
+                release_metadata.finalize(self.root, '2026-12-07', snapshot)
+        self.assertEqual((self.root / 'changelog.txt').read_bytes(), changelog)
+        self.assertEqual((self.root / 'info.json').read_bytes(), info)
+        self.assertEqual(list(self.root.glob('.changelog.txt.*')), [])
+        self.assertEqual(list(self.root.glob('.info.json.*')), [])
+
+    def test_stable_publish_rejects_an_undated_newest_section(self):
+        """Publish validation fails when the tagged changelog section has no date."""
+        changelog = self.root / 'changelog.txt'
+        lines = changelog.read_text().splitlines(keepends=True)
+        self.assertTrue(lines[2].startswith('Date: '))
+        del lines[2]
+        changelog.write_text(''.join(lines))
+        self.build()
+        with self.assertRaisesRegex(ValueError, 'no date'):
+            validate_package.validate(self.out, tag=self.tag)
+
+    def test_stable_package_requires_info_json_date_to_match_the_newest_section(self):
+        """A copyable newest date must be the info.json date. A legacy date need not be."""
+        changelog = self.root / 'changelog.txt'
+        info_path = self.root / 'info.json'
+        info = json.loads(info_path.read_text())
+        committed = '2026-12-06'
+        self.assertIn(f'Date: {committed}\n', changelog.read_text().split(SEPARATOR, 2)[1])
+        info.pop('date', None)
+        info_path.write_text(json.dumps(info, indent=2) + '\n')
+        self.build()
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            validate_package.validate(self.out, tag=self.tag)
+        info['date'] = '2026-01-01'
+        info_path.write_text(json.dumps(info, indent=2) + '\n')
+        self.build()
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            validate_package.validate(self.out, tag=self.tag)
+        info['date'] = committed
+        info_path.write_text(json.dumps(info, indent=2) + '\n')
+        self.build()
+        validate_package.validate(self.out, tag=self.tag)
+        lines = changelog.read_text().splitlines(keepends=True)
+        lines[2] = 'Date: 06. 12. 2026\n'
+        changelog.write_text(''.join(lines))
+        info.pop('date')
+        info_path.write_text(json.dumps(info, indent=2) + '\n')
+        self.build()
+        validate_package.validate(self.out, tag=self.tag)
+        info['date'] = '2026-12-06'
+        info_path.write_text(json.dumps(info, indent=2) + '\n')
+        self.build()
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            validate_package.validate(self.out, tag=self.tag)
 
 
 if __name__ == '__main__':
