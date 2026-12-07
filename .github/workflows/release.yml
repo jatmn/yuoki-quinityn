@@ -78,13 +78,34 @@ jobs:
         id: prepared
         run: |
           branch=release-please--branches--main
+          prep=refs/quinityn/preparation
           version=""
           day=""
+          dated=""
+          changelog_date() {
+            python3 -c 'import sys; sys.path.insert(0, "tools"); from release_notes import preparation_date; print(preparation_date(sys.stdin.read(), sys.argv[1]) or "")' "$1"
+          }
           # Release Please force-pushes this branch from main and drops the
-          # changelog section written by an earlier finalize.
+          # changelog section written by an earlier finalize. Keep that commit
+          # on refs/quinityn/preparation so a later run can still read its date.
           if git fetch --no-tags origin "refs/heads/$branch"; then
             version="$(git show FETCH_HEAD:.github/version.txt | tr -d '[:space:]')"
-            day="$(git show FETCH_HEAD:changelog.txt | python3 -c 'import sys; sys.path.insert(0, "tools"); from release_notes import preparation_date; print(preparation_date(sys.stdin.read(), sys.argv[1]) or "")' "$version")"
+            day="$(git show FETCH_HEAD:changelog.txt | changelog_date "$version")"
+            if printf '%s' "$day" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+              dated="$(git rev-parse FETCH_HEAD)"
+            fi
+          fi
+          if [ -z "$dated" ] && [ -n "$version" ] && git fetch --no-tags origin "$prep"; then
+            prior_version="$(git show FETCH_HEAD:.github/version.txt | tr -d '[:space:]')"
+            if [ "$prior_version" = "$version" ]; then
+              day="$(git show FETCH_HEAD:changelog.txt | changelog_date "$version")"
+              if printf '%s' "$day" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+                dated="$(git rev-parse FETCH_HEAD)"
+              fi
+            fi
+          fi
+          if [ -n "$dated" ]; then
+            git push --force origin "$dated:$prep"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "date=$day" >> "$GITHUB_OUTPUT"
@@ -158,11 +179,6 @@ jobs:
           day=""
           if [ "$PREPARED_VERSION" = "$version" ] && printf '%s' "$PREPARED_DATE" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
             day="$PREPARED_DATE"
-          elif git show-ref --verify --quiet "refs/heads/$branch"; then
-            prior_version="$(git show "refs/heads/$branch:.github/version.txt" 2>/dev/null | tr -d '[:space:]' || true)"
-            if [ "$prior_version" = "$version" ]; then
-              day="$(git show "refs/heads/$branch:changelog.txt" | python3 -c 'import sys; sys.path.insert(0, "tools"); from release_notes import preparation_date; print(preparation_date(sys.stdin.read(), sys.argv[1]) or "")' "$version")"
-            fi
           fi
           if ! printf '%s' "$day" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
             day="$(date -u +%F)"
@@ -171,7 +187,10 @@ jobs:
           python3 tools/release_notes.py --date "$day" --notes-from "$notes"
           python3 tools/package.py
           python3 tools/validate_package.py --tag "v$(cat .github/version.txt)"
-          if git diff --quiet -- changelog.txt changelog/unreleased; then exit 0; fi
+          if git diff --quiet -- changelog.txt changelog/unreleased; then
+            git push --force origin "HEAD:refs/quinityn/preparation"
+            exit 0
+          fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add changelog.txt
@@ -180,6 +199,8 @@ jobs:
           fi
           git commit -m 'chore: finalize player changelog metadata'
           git push origin "HEAD:refs/heads/$branch"
+          # The rebuilt release commit does not descend from the previous dated commit.
+          git push --force origin "HEAD:refs/quinityn/preparation"
 
   publish:
     needs: release

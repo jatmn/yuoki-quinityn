@@ -537,6 +537,18 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn(b'\nDate: ' + datetime.now(timezone.utc).date().isoformat().encode() + b'\n', latest)
         self.assertIn(b'Fixed landing.', latest)
         first_day = latest.split(b'Date: ', 1)[1][:10]
+        remember = 'Remember a preparation date already on the release branch'
+        outputs = Path(self.temp.name) / 'outputs'
+
+        def prepared_outputs(main):
+            outputs.unlink(missing_ok=True)
+            result = run_action(remember, main)
+            self.assertEqual(result.returncode, 0, result.stderr.decode())
+            return dict(line.split('=', 1) for line in outputs.read_text().splitlines() if '=' in line)
+
+        prepared = prepared_outputs(foreign_head)
+        self.assertEqual(prepared['date'], first_day.decode())
+        self.assertEqual(prepared['version'], version)
         # Repeating with a branch that already consumed the notes does not push a new commit.
         git('checkout', '--detach', foreign_head)
         run_action(finalize, foreign_head, published_head).check_returncode()
@@ -570,11 +582,18 @@ class ReleaseTests(unittest.TestCase):
         failed = run_action(finalize, refreshed_main, published_head)
         self.assertNotEqual(failed.returncode, 0)
         self.assertEqual(git('rev-parse', 'HEAD'), refreshed_main)
-        # A later UTC day must not replace the date already prepared for this version.
+        # The rebuilt branch has no date, and this clone has no local release branch.
+        # A fresh run recovers the date from refs/quinityn/preparation.
+        git('branch', '-D', branch)
+        prepared = prepared_outputs(refreshed_main)
+        self.assertEqual(prepared['date'], first_day.decode())
+        self.assertEqual(prepared['version'], version)
         date_cmd = fake_bin / 'date'
-        date_cmd.write_text('#!/bin/sh\nprintf %s\\n 2099-01-01\n')
+        date_cmd.write_text("#!/bin/sh\nprintf '%s\\n' '2099-01-01'\n")
         date_cmd.chmod(0o755)
-        run_action(finalize, refreshed_main, bumped_head).check_returncode()
+        rebuilt = run_action(finalize, refreshed_main, bumped_head,
+                             PREPARED_VERSION=prepared['version'], PREPARED_DATE=prepared['date'])
+        self.assertEqual(rebuilt.returncode, 0, rebuilt.stderr.decode() + rebuilt.stdout.decode())
         refreshed_head = git('rev-parse', 'HEAD')
         content = changelog.read_bytes()
         self.assertTrue(content.endswith(history))

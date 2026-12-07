@@ -40,7 +40,9 @@ workflow assembles main’s notes into `changelog.txt` and removes the consumed
 files from the release PR. It records the UTC day of that preparation, the
 same way [jatz-distribution](https://github.com/jatmn/jatz-distribution) does.
 A later refresh keeps that first preparation date, including when Release
-Please rebuilds the branch from main. If there are no player notes, the new
+Please rebuilds the branch from main. The dated commit stays reachable at
+`refs/quinityn/preparation`, so a retry after that rebuild still finds the
+date. If there are no player notes, the new
 section says “No player-facing changes.” CI details stay in the GitHub notes.
 `docs/CHANGELOG.md` is still Release Please’s file. Its heading date is the day
 Release Please generates that heading.
