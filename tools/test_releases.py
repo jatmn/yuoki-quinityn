@@ -225,10 +225,16 @@ class ReleaseTests(unittest.TestCase):
 
     def test_stable_publish_keeps_the_committed_refresh_date(self):
         """The ZIP uses the committed day. created_at and merged_at do not replace it."""
+        for relative in ('tools/release_notes.py', 'tools/release_metadata.py', '.github/workflows/publish.yml'):
+            source = (self.root / relative).read_text()
+            for token in ('with_merge_date', 'stamp-merge-date', 'merged_at', 'created_at', 'createdAt'):
+                self.assertNotIn(token, source, f'{relative} still mentions {token}')
         changelog = self.root / 'changelog.txt'
         info_path = self.root / 'info.json'
         committed = '2026-12-04'
-        lines = changelog.read_text().splitlines(keepends=True)
+        # #84 opened 2026-11-08. That day may stay on an older released section.
+        text = changelog.read_text().replace('Date: 2026-11-02\n', 'Date: 2026-11-08\n', 1)
+        lines = text.splitlines(keepends=True)
         self.assertTrue(lines[2].startswith('Date: '))
         lines[2] = f'Date: {committed}\n'
         changelog.write_text(''.join(lines))
@@ -290,7 +296,9 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn(f'Date: {committed}\n', latest)
         self.assertNotIn('Date: 2026-12-06', latest)
         self.assertNotIn('Date: 2026-11-08', latest)
-        self.assertIn('Date: 2026-11-02\n', packaged.split(SEPARATOR, 2)[2])
+        older = packaged.split(SEPARATOR, 2)[2]
+        self.assertIn('Date: 2026-11-08\n', older)
+        self.assertIn('Date: 2026-11-02\n', older)
         self.assertEqual(packed_info['date'], committed)
 
     def upload_on_portal_clock(self, clock, listing, read_seconds=0):
