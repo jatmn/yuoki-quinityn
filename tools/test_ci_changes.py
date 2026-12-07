@@ -323,7 +323,7 @@ class GuideChapterCountTests(unittest.TestCase):
 
 ARCHIVE_BANNER = 'Archived snapshot, not the current validation run.\n'
 ARCHIVE_LOG = 'docs/test-results.txt'
-MARKDOWN_LINK = re.compile(r'\[[^\]]*\]\(([^)\s]+)')
+MARKDOWN_LINK = re.compile(r'\[[^\]]*\]\(([^)\s]+)\)')
 
 
 def resolve_doc_link(doc, target):
@@ -345,7 +345,8 @@ def require_archive_link(doc, text):
     links = [resolve_doc_link(doc, target) for target in MARKDOWN_LINK.findall(text)]
     if ARCHIVE_LOG not in links:
         raise AssertionError(
-            f'{doc} must link to {ARCHIVE_LOG}. '
+            f'{doc} must contain a complete inline link to {ARCHIVE_LOG}, including the closing parenthesis. '
+            'A destination without ")" stays plain text. '
             'That file is the 2026-10-07 log, hand-edited through #49. '
             'At bd2434a (#60) it still said 125 guide chapters while tests/prototypes.py asserted 140. '
             'Point the link at the archived log and run tools/test.py for a current result.'
@@ -392,6 +393,10 @@ class ArchivedTestLogTests(unittest.TestCase):
         readme = '[Engine log](test-results.txt)\n'
         validation = 'Archived engine-test log\n'
         with self.assertRaisesRegex(AssertionError, 'docs/test-results.txt'):
+            check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = '[Engine log](test-results.txt\n'
+        validation = '[Engine log](../test-results.txt)\n'
+        with self.assertRaisesRegex(AssertionError, 'closing parenthesis'):
             check_archived_test_log(ARCHIVE_BANNER, readme, validation)
 
     def test_dropping_the_archive_banner_fails(self):
