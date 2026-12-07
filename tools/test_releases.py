@@ -957,6 +957,25 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'does not match'):
             validate_package.validate(self.out, tag=self.tag)
 
+    def test_stable_publish_rejects_an_impossible_calendar_day(self):
+        """A YYYY-MM-DD that is not a real day fails. A dotted Factorio date still passes."""
+        changelog = self.root / 'changelog.txt'
+        info_path = self.root / 'info.json'
+        lines = changelog.read_text().splitlines(keepends=True)
+        self.assertTrue(lines[2].startswith('Date: '))
+        lines[2] = 'Date: 2026-02-30\n'
+        changelog.write_text(''.join(lines))
+        info = json.loads(info_path.read_text())
+        info.pop('date', None)
+        info_path.write_text(json.dumps(info, indent=2) + '\n')
+        self.build()
+        with self.assertRaisesRegex(ValueError, 'calendar day'):
+            validate_package.validate(self.out, tag=self.tag)
+        lines[2] = 'Date: 06. 12. 2026\n'
+        changelog.write_text(''.join(lines))
+        self.build()
+        validate_package.validate(self.out, tag=self.tag)
+
 
 if __name__ == '__main__':
     unittest.main()

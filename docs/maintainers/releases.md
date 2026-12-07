@@ -94,9 +94,10 @@ Publishing checks out that exact tag and packages those committed dates. The
 refresh day is the changelog `Date:` line and the `info.json` `date` inside
 the attached ZIP. Release Please opens the GitHub release from the merged
 pull request. Validation of a stable tag fails when the newest changelog
-section has no date, and when a `YYYY-MM-DD` date on that section is missing
-from `info.json` or differs from it. A legacy Factorio date does not require
-`info.json` to gain a date. This job then attaches only the addon ZIP
+section has no date, when a `YYYY-MM-DD` date on that section is missing
+from `info.json` or differs from it, and when that text is not a real calendar
+day, such as `2026-02-30`. A legacy Factorio date such as `06. 12. 2026` does
+not require `info.json` to gain a date. This job then attaches only the addon ZIP
 and SHA256SUMS. Both the archive name and the internal folder derive from
 the packaged info.json. Portal publication uses these same bytes. If the Factorio key is absent, GitHub publication succeeds and the job reports that the
 portal is not connected. A normal feature merge does not publish a stable mod.

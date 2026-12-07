@@ -158,19 +158,21 @@ def clear_info_date(root, layout):
 def require_stable_dates(info, history):
     """Require a stable package's info.json date to agree with its newest section.
 
-    An undated newest section cannot be published. A YYYY-MM-DD newest date must
-    be present in info.json. Another Factorio date stays on the changelog and
-    does not require info.json to gain a date; a different info.json date is
-    still a mismatch.
+    An undated newest section cannot be published. A real YYYY-MM-DD newest date
+    must be present in info.json. Text that looks like YYYY-MM-DD but is not a
+    calendar day, such as 2026-02-30, cannot be published. Another Factorio date
+    such as 06. 12. 2026 stays on the changelog and does not require info.json
+    to gain a date; a different info.json date is still a mismatch.
     """
     section = history.split(SEPARATOR, 2)[1]
     stamped = next((line[6:] for line in section.splitlines() if line.startswith('Date: ')), None)
     if stamped is None:
         raise ValueError('Stable release newest changelog section has no date')
     recorded = info.get('date') if isinstance(info, dict) else None
-    copyable = iso_day(stamped)
-    if copyable is not None:
-        if recorded != copyable:
+    if isinstance(stamped, str) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', stamped):
+        if iso_day(stamped) is None:
+            raise ValueError('Stable release date is not a real calendar day')
+        if recorded != stamped:
             raise ValueError('info.json date does not match the newest changelog section')
         return
     if recorded is not None and recorded != stamped:
