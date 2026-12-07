@@ -1,5 +1,6 @@
 -- luacheck: read globals yi
 local copy = table.deepcopy
+local sprite_layer = require("prototypes.sprite_layer")
 local primitive_tint = { 0.8, 0.45, 1 }
 local function item(name, count)
   return { type = "item", name = name, amount = count }
@@ -56,10 +57,7 @@ local function tint_visible_sprites(value)
   if type(value) ~= "table" then
     return
   end
-  -- filename / filenames / stripes, same signal as sprites() in stomp-a-trons.lua.
-  -- Width and size are not required. Stripe records are not sprites.
-  local is_sprite = value.filename or value.filenames or value.stripes
-  if is_sprite then
+  if sprite_layer(value) then
     if value.draw_as_shadow or value.draw_as_light or value.draw_as_glow then
       return
     end

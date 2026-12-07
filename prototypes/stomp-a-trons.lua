@@ -34,6 +34,7 @@ local variants = {
   },
 }
 local util = require("util")
+local sprite_layer = require("prototypes.sprite_layer")
 
 local function half_vector(vector)
   if vector.x then
@@ -52,7 +53,7 @@ local function half_graphics(value)
   if type(value) ~= "table" then
     return
   end
-  if value.filename or value.filenames or value.stripes then
+  if sprite_layer(value) then
     value.scale = (value.scale or 1) * 0.5
     if value.shift then
       value.shift = half_vector(value.shift)
@@ -80,7 +81,7 @@ local function sprites(value, edit)
   if type(value) ~= "table" then
     return
   end
-  if value.filename or value.filenames or value.stripes then
+  if sprite_layer(value) then
     if not value.draw_as_shadow then
       edit(value)
     end

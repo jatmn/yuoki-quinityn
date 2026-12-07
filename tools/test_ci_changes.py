@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regressions for CI routing, Lua selection and the guide-chapter count.
+"""Regressions for CI routing, Lua selection, guide chapters and sprite layers.
 
 No game or dependency mods are loaded. docs/test-results.txt is a dated run
 log, not the live chapter count, so it is not one of the sources below.
@@ -221,6 +221,10 @@ class RoutingTests(unittest.TestCase):
             (['docs/development.md', 'AGENTS.md', 'CONTRIBUTING.md'], set()),
             (['docs/guides/progression.md'], {'python'}),
             (['docs/contributing/validation.md'], {'python'}),
+            (['prototypes/sprite_layer.lua'], {'lua', 'python', 'package'}),
+            (['prototypes/production.lua'], {'lua', 'python', 'package'}),
+            (['prototypes/enemies.lua'], {'lua', 'python', 'package'}),
+            (['prototypes/stomp-a-trons.lua'], {'lua', 'python', 'package'}),
             (['.gitignore', '.github/CODEOWNERS', 'build/generated.txt'], set()),
             (['.luacheckrc', '.stylua.toml'], {'lua'}),
             (['.ruff.toml'], {'python'}),
@@ -317,6 +321,84 @@ class GuideChapterCountTests(unittest.TestCase):
                         with self.assertRaisesRegex(AssertionError, error):
                             guide_chapter_counts(copy)
                 doc.write_text(original)
+
+
+# The #41 graphics walk treated a layer as a sprite only when it also had width
+# or size, so filename-only Cimota layers stayed untinted (cd7c6f7).
+WIDTH_AND_SIZE_FILTER = re.compile(
+    r'\(value\.filename or value\.filenames or value\.stripes\)\s*and\s*\(value\.width or value\.size\)'
+)
+SPRITE_LAYER_MODULE = 'prototypes/sprite_layer.lua'
+GRAPHICS_SPRITE_CALLERS = (
+    'prototypes/production.lua',
+    'prototypes/stomp-a-trons.lua',
+)
+PLAIN_SPRITE_LAYER = re.compile(r'sprite_layer\(value\)')
+DIMENSIONED_SPRITE_LAYER = re.compile(r'sprite_layer\(value,\s*true\)')
+
+
+def reject_width_and_size_sprite_filter(path, text):
+    if WIDTH_AND_SIZE_FILTER.search(text):
+        raise AssertionError(
+            f'{path}: sprite detection required width or size, so a visible layer with only '
+            'filename, filenames, or stripes stayed untinted (#41, cd7c6f7). '
+            'Call sprite_layer(value) from prototypes/sprite_layer.lua. '
+            'Only prototypes/enemies.lua may call sprite_layer(value, true), because that walk also meets sounds.'
+        )
+
+
+def sprite_layer_contract(root):
+    module = (root / SPRITE_LAYER_MODULE).read_text()
+    reject_width_and_size_sprite_filter(SPRITE_LAYER_MODULE, module)
+    if 'if not (value.filename or value.filenames or value.stripes) then' not in module:
+        raise AssertionError(
+            f'{SPRITE_LAYER_MODULE} must treat filename, filenames, or stripes as a sprite layer '
+            'without requiring width or size (#41, cd7c6f7).'
+        )
+    if 'if require_dimensions and not (value.width or value.size) then' not in module:
+        raise AssertionError(
+            f'{SPRITE_LAYER_MODULE} must apply width or size only when require_dimensions is true. '
+            'Graphics walks call sprite_layer(value) so filename-only layers still count (#41, cd7c6f7).'
+        )
+    expected_plain = {'prototypes/production.lua': 1, 'prototypes/stomp-a-trons.lua': 2}
+    for path in GRAPHICS_SPRITE_CALLERS:
+        text = (root / path).read_text()
+        reject_width_and_size_sprite_filter(path, text)
+        if DIMENSIONED_SPRITE_LAYER.search(text) or len(PLAIN_SPRITE_LAYER.findall(text)) != expected_plain[path]:
+            raise AssertionError(
+                f'{path} must call sprite_layer(value) and must not call sprite_layer(value, true). '
+                'Requiring dimensions leaves filename-only layers untinted (#41, cd7c6f7).'
+            )
+        if 'require("prototypes.sprite_layer")' not in text:
+            raise AssertionError(f'{path} must require prototypes.sprite_layer')
+    enemies = (root / 'prototypes/enemies.lua').read_text()
+    reject_width_and_size_sprite_filter('prototypes/enemies.lua', enemies)
+    if 'require("prototypes.sprite_layer")' not in enemies:
+        raise AssertionError('prototypes/enemies.lua must require prototypes.sprite_layer')
+    if len(DIMENSIONED_SPRITE_LAYER.findall(enemies)) != 1 or PLAIN_SPRITE_LAYER.search(enemies):
+        raise AssertionError(
+            'prototypes/enemies.lua must call sprite_layer(value, true) once. '
+            'That walk meets sounds, which also have a filename. '
+            'Do not copy it into a graphics-only walk (#41, cd7c6f7).'
+        )
+    for path in root.rglob('*.lua'):
+        if {'build', '.git'} & set(path.parts):
+            continue
+        reject_width_and_size_sprite_filter(path.relative_to(root).as_posix(), path.read_text())
+
+
+class SpriteLayerTests(unittest.TestCase):
+    def test_graphics_walks_use_the_shared_sprite_layer(self):
+        sprite_layer_contract(ROUTER.parents[1])
+
+    def test_width_and_size_filter_is_the_rejected_cimota_walk(self):
+        # prototypes/production.lua at cd7c6f7^ (PR #41), before filename-only layers counted.
+        historical = (
+            'local is_sprite = (value.filename or value.filenames or value.stripes) '
+            'and (value.width or value.size)\n'
+        )
+        with self.assertRaisesRegex(AssertionError, 'cd7c6f7'):
+            reject_width_and_size_sprite_filter('prototypes/production.lua', historical)
 
 
 if __name__ == '__main__':
