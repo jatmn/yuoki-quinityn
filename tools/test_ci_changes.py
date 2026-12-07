@@ -323,10 +323,14 @@ class GuideChapterCountTests(unittest.TestCase):
 
 ARCHIVE_BANNER = 'Archived snapshot, not the current validation run.\n'
 ARCHIVE_LOG = 'docs/test-results.txt'
-MARKDOWN_LINK = re.compile(r'\[[^\]]*\]\(([^)\s]+)\)')
+MARKDOWN_LINK = re.compile(
+    r'\[[^\]]*\]\(\s*(<[^<>\s]+>|[^)\s]+)(?:\s+(?:"[^"]*"|\'[^\']*\'|\([^)]*\)))?\s*\)'
+)
 
 
 def resolve_doc_link(doc, target):
+    if target.startswith('<') and target.endswith('>'):
+        target = target[1:-1]
     target = target.split('#', 1)[0]
     if not target or '://' in target or target.startswith('mailto:'):
         return None
@@ -398,6 +402,9 @@ class ArchivedTestLogTests(unittest.TestCase):
         validation = '[Engine log](../test-results.txt)\n'
         with self.assertRaisesRegex(AssertionError, 'closing parenthesis'):
             check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = '[Engine log](test-results.txt "October 2026 snapshot")\n'
+        validation = '[Engine log]( ../test-results.txt )\n'
+        check_archived_test_log(ARCHIVE_BANNER, readme, validation)
 
     def test_dropping_the_archive_banner_fails(self):
         # The file's original first line, still present at bd2434a (#60).
