@@ -5,10 +5,14 @@ from pathlib import Path
 from release_notes import collect_notes, next_patch, note_files, released_history, render
 ROOT=Path(__file__).resolve().parents[1]
 def development_files(info, history, notes):
- """Package pending notes as a numeric upcoming-patch snapshot; leave source alone."""
+ """Package pending notes as a numeric upcoming-patch snapshot; leave source alone.
+
+ The new section has no Date line, so the snapshot leaves date out of info.json.
+ """
  if not notes:
   return {}
- info={**info,'version':next_patch(info['version'])}
+ info={key: value for key, value in info.items() if key != 'date'}
+ info['version']=next_patch(info['version'])
  return {'info.json':(json.dumps(info,indent=2)+'\n').encode(),
          'changelog.txt':render(history,info['version'],notes).encode()}
 
