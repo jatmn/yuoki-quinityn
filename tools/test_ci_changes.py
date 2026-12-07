@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Regressions for CI routing, Lua selection and the guide-chapter count.
 
-No game or dependency mods are loaded. docs/test-results.txt is a dated run
-log, not the live chapter count, so it is not one of the sources below.
+No game or dependency mods are loaded. docs/test-results.txt is the archived
+2026-10-07 log, not a live chapter count, so the count check below does not read it.
 """
 from pathlib import Path
 import os
@@ -221,6 +221,8 @@ class RoutingTests(unittest.TestCase):
             (['docs/development.md', 'AGENTS.md', 'CONTRIBUTING.md'], set()),
             (['docs/guides/progression.md'], {'python'}),
             (['docs/contributing/validation.md'], {'python'}),
+            (['docs/test-results.txt'], {'python'}),
+            (['docs/README.md'], {'python'}),
             (['.gitignore', '.github/CODEOWNERS', 'build/generated.txt'], set()),
             (['.luacheckrc', '.stylua.toml'], {'lua'}),
             (['.ruff.toml'], {'python'}),
@@ -317,6 +319,55 @@ class GuideChapterCountTests(unittest.TestCase):
                         with self.assertRaisesRegex(AssertionError, error):
                             guide_chapter_counts(copy)
                 doc.write_text(original)
+
+
+ARCHIVE_BANNER = 'Archived snapshot, not the current validation run.\n'
+
+
+def check_archived_test_log(log, readme, validation):
+    if not log.startswith(ARCHIVE_BANNER):
+        raise AssertionError(
+            'docs/test-results.txt must start with "Archived snapshot, not the current validation run." '
+            'It is the 2026-10-07 log, hand-edited through #49. Later PRs, including #60, left it saying '
+            '125 guide chapters while tests/prototypes.py moved on. Do not present it as the live result; '
+            'run tools/test.py.'
+        )
+    if 'record the current run' in validation or 'records the current run' in validation:
+        raise AssertionError(
+            'docs/contributing/validation.md still says docs/test-results.txt records the current run. '
+            'Call it an archived snapshot and point readers at tools/test.py. '
+            '#60 still said 125 chapters in that log while tests/prototypes.py asserted 140.'
+        )
+    if 'Archived engine-test log' not in validation or 'Archived engine-test log' not in readme:
+        raise AssertionError(
+            'docs/README.md and docs/contributing/validation.md must link the file as '
+            '"Archived engine-test log". It is not the live result; run tools/test.py.'
+        )
+
+
+def archived_test_log(root):
+    check_archived_test_log(
+        (root / 'docs/test-results.txt').read_text(),
+        (root / 'docs/README.md').read_text(),
+        (root / 'docs/contributing/validation.md').read_text(),
+    )
+
+
+class ArchivedTestLogTests(unittest.TestCase):
+    def test_engine_log_stays_an_archived_snapshot(self):
+        archived_test_log(ROUTER.parents[1])
+
+    def test_calling_the_log_the_current_run_fails(self):
+        # docs/contributing/validation.md through bd2434a (#60) and on main before this change.
+        historical = '[Compact test results](../test-results.txt) record the current run.'
+        with self.assertRaisesRegex(AssertionError, 'records the current run'):
+            check_archived_test_log(ARCHIVE_BANNER, 'Archived engine-test log', historical)
+
+    def test_dropping_the_archive_banner_fails(self):
+        # The file's original first line, still present at bd2434a (#60).
+        historical = 'Quinityn 0.1.0 development; Factorio 2.1.21 + Space Age\n'
+        with self.assertRaisesRegex(AssertionError, 'Archived snapshot'):
+            check_archived_test_log(historical, 'Archived engine-test log', 'Archived engine-test log')
 
 
 if __name__ == '__main__':

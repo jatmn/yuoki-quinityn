@@ -1,3 +1,6 @@
+Archived snapshot, not the current validation run.
+The log below is the 2026-10-07 Factorio 2.1.21 record for commit 1f78ba4, hand-edited through #49. Later progression changes are not in this file. Run tools/test.py for a current result.
+
 Quinityn 0.1.0 development; Factorio 2.1.21 + Space Age
 Yuoki ce7918f2b252f2d79ba86b9ae05d991e7af1f261
 Engines dd13f421f68010fd0180cda4fb9273f9b582198e

@@ -41,7 +41,7 @@ link directly to Factorio's recipe and item information.
 
 - [Player changelog](../changelog.txt): pending changes followed by numbered history.
 - [GitHub releases](https://github.com/jatmn/yuoki-quinityn/releases) for versioned downloads.
-- [Compact engine-test results](test-results.txt).
+- [Archived engine-test log](test-results.txt) (2026-10-07 snapshot, hand-edited through #49).
 - [Recipe unlock manifest](recipe-unlocks.json).
 - [Historical forum index](forum-index.json).
 
