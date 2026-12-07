@@ -23,7 +23,7 @@
         {"type": "chore", "section": "Maintenance", "hidden": false},
         {"type": "revert", "section": "Reverts", "hidden": false}
       ],
-      "pull-request-footer": "Review both changelogs and wait for CI on the finalized head before merging. The Release workflow assembles changelog/unreleased/*.txt in changelog.txt. The stable ZIP gets the UTC merge date after this PR merges. Make note corrections through normal PRs. See docs/maintainers/releases.md."
+      "pull-request-footer": "Review both changelogs and wait for CI on the finalized head before merging. The Release workflow assembles changelog/unreleased/*.txt in changelog.txt and records the UTC preparation date. A later refresh keeps that first date. Make note corrections through normal PRs. See docs/maintainers/releases.md."
     }
   }
 }

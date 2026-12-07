@@ -139,7 +139,7 @@ jobs:
             cp -a -- changelog/unreleased "$notes/changelog/"
           fi
           git checkout -B "$branch" "$head"
-          python3 tools/release_notes.py --notes-from "$notes"
+          python3 tools/release_notes.py --date "$(date -u +%F)" --notes-from "$notes"
           python3 tools/package.py
           python3 tools/validate_package.py --tag "v$(cat .github/version.txt)"
           if git diff --quiet -- changelog.txt changelog/unreleased; then exit 0; fi

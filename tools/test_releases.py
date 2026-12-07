@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 import shutil
 import subprocess
@@ -268,11 +269,11 @@ class ReleaseTests(unittest.TestCase):
         changelog.write_text(undated)
         major, minor, patch_number = map(int, self.version.split('.'))
         self.bump(f'{major}.{minor}.{patch_number + 1}')
-        subprocess.run([sys.executable, 'tools/release_notes.py'], cwd=self.root,
+        subprocess.run([sys.executable, 'tools/release_notes.py', '--date', '2026-12-07'], cwd=self.root,
                        env=runner_env, check=True, capture_output=True)
         prepared = changelog.read_text()
         self.assertTrue(prepared.endswith(packaged))
-        self.assertNotIn('\nDate: ', prepared.removesuffix(packaged))
+        self.assertIn('\nDate: 2026-12-07\n', prepared.removesuffix(packaged))
 
     def upload_on_portal_clock(self, clock, listing, read_seconds=0):
         """Upload, then answer verification read n with listing(n) on a simulated clock."""
@@ -411,14 +412,27 @@ class ReleaseTests(unittest.TestCase):
         version = f'{major}.{minor}.{patch_number + 1}'
         self.bump(version)
         for _ in range(2):
-            subprocess.run([sys.executable, 'tools/release_notes.py'],
+            subprocess.run([sys.executable, 'tools/release_notes.py', '--date', '2026-12-06'],
                            cwd=self.root, check=True, capture_output=True)
         content = notes.read_text()
         validate_package.validate_changelog(content, version)
         self.assertTrue(content.endswith(history))
         latest = content.removesuffix(history)
-        self.assertNotIn('\nDate: ', latest)
+        self.assertIn('\nDate: 2026-12-06\n', latest)
         self.assertIn('No player-facing changes.', latest)
+        snapshot = Path(self.temp.name) / 'main-notes'
+        (snapshot / NOTES).mkdir(parents=True)
+        (snapshot / 'changelog.txt').write_text(history)
+        (snapshot / NOTES / 'landing.txt').write_text('  Changes:\n    - Added a landing note.\n')
+        subprocess.run([sys.executable, 'tools/release_notes.py', '--date', '2026-12-07',
+                        '--notes-from', str(snapshot)],
+                       cwd=self.root, check=True, capture_output=True)
+        refreshed = notes.read_text()
+        validate_package.validate_changelog(refreshed, version)
+        self.assertTrue(refreshed.endswith(history))
+        self.assertIn('\nDate: 2026-12-06\n', refreshed.removesuffix(history))
+        self.assertIn('Added a landing note.', refreshed)
+        self.assertNotIn('Date: 2026-12-07', refreshed)
 
     def test_workflow_finalizes_only_the_matching_repository_branch(self):
         def git(*args):
@@ -520,7 +534,7 @@ class ReleaseTests(unittest.TestCase):
         content = changelog.read_bytes()
         self.assertTrue(content.endswith(history))
         latest = content.removesuffix(history)
-        self.assertNotIn(b'\nDate: ', latest)
+        self.assertIn(b'\nDate: ' + datetime.now(timezone.utc).date().isoformat().encode() + b'\n', latest)
         self.assertIn(b'Fixed landing.', latest)
         # Repeating with a branch that already consumed the notes does not push a new commit.
         git('checkout', '--detach', foreign_head)
@@ -560,7 +574,7 @@ class ReleaseTests(unittest.TestCase):
         content = changelog.read_bytes()
         self.assertTrue(content.endswith(history))
         latest = content.removesuffix(history)
-        self.assertNotIn(b'\nDate: ', latest)
+        self.assertIn(b'\nDate: ' + datetime.now(timezone.utc).date().isoformat().encode() + b'\n', latest)
         self.assertIn(b'No player-facing changes.', latest)
         self.assertNotIn(b'Fixed landing.', latest)
         validate_package.validate(self.out, tag='v' + version)

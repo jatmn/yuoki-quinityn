@@ -37,10 +37,12 @@ Stable validation requires all pending files to have been consumed.
 
 After Release Please updates the release branch’s version files, the Release
 workflow assembles main’s notes into `changelog.txt` and removes the consumed
-files from the release PR. The newest section has no date while the PR is open.
-Preparing the next release records the previous release's date in the tracked
-history. If there are no player notes, the new section says “No player-facing
-changes.” CI details stay in the GitHub notes.
+files from the release PR. It records the UTC day of that preparation, the
+same way [jatz-distribution](https://github.com/jatmn/jatz-distribution) does.
+A later refresh of the release PR keeps the first preparation date. If there
+are no player notes, the new section says “No player-facing changes.” CI
+details stay in the GitHub notes. `docs/CHANGELOG.md` is still Release Please’s
+file; its heading date is the day the GitHub release is created.
 
 Add or correct notes through normal PRs on main. The automation rebuilds the
 release PR from the latest notes. Review both changelogs and wait for `CI result`
@@ -69,9 +71,12 @@ python3 tools/validate_package.py --tag "v$(cat .github/version.txt)"
 
 After the maintainer merges the release PR, the workflow validates the merged
 release commit before Release Please tags it. That commit remains the release
-source when later changes add notes for the next version.
-Publishing checks out that exact tag and fills the newest undated changelog
-section in the build checkout with the UTC merge date of the PR that produced
+source when later changes add notes for the next version. The player changelog
+date is already in that commit.
+
+Publishing checks out that exact tag. A section that already has a date keeps
+it. A section left undated by a tag cut before preparation dates were recorded
+is filled in the build checkout with the UTC merge date of the PR that produced
 the tagged commit. It validates the build and attaches only the addon ZIP and
 SHA256SUMS to GitHub. Both archive name and internal folder derive from the
 packaged info.json. Portal publication uses these same bytes. If the

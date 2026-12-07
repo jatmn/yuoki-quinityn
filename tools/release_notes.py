@@ -74,13 +74,27 @@ def next_patch(version):
     return f'{major}.{minor}.{patch + 1}'
 
 
-def render(history, version, notes, *, development=True):
+def render(history, version, notes, *, development=True, day=None):
     header = SEPARATOR + f'Version: {version}\n'
+    if day is not None:
+        header += f'Date: {day}\n'
     if development:
         header += '  Info:\n    - Development snapshot.\n'
     elif not notes:
         notes = '  Info:\n    - No player-facing changes.\n'
     return header + notes + history
+
+
+def preparation_date(text, version):
+    """The date already written for this version, if finalization ran before."""
+    header = SEPARATOR + f'Version: {version}\n'
+    if not text.startswith(header):
+        return None
+    section = text[len(header):].split(SEPARATOR, 1)[0]
+    for line in section.splitlines():
+        if line.startswith('Date: '):
+            return date.fromisoformat(line.removeprefix('Date: ')).isoformat()
+    return None
 
 
 def with_merge_date(history, commit=None):
@@ -107,7 +121,7 @@ def with_merge_date(history, commit=None):
     return SEPARATOR + version_line + f'\nDate: {day}\n' + body
 
 
-def finalize(root, notes_from=None):
+def finalize(root, notes_from=None, day=None):
     # Share the archive's grammar without a module import cycle.
     from validate_package import validate_changelog
 
@@ -119,9 +133,15 @@ def finalize(root, notes_from=None):
     if notes_from is None and not pending and current.startswith(header):
         validate_changelog(current, version)
         return
+    # A workflow refresh (--notes-from) keeps the date already on this version.
+    if notes_from is not None:
+        day = preparation_date(current, version) or day
+    if day is None:
+        raise ValueError('Pass --date YYYY-MM-DD when preparing a player changelog section')
+    day = date.fromisoformat(day).isoformat()
     history = current if notes_from is None else released_history(notes_from)
     notes = collect_notes(pending if notes_from is None else note_files(notes_from))
-    result = render(with_merge_date(history), version, notes, development=False)
+    result = render(with_merge_date(history), version, notes, development=False, day=day)
     validate_changelog(result, version)
     path.write_text(result, encoding='utf-8')
     for fragment in pending:
@@ -134,9 +154,10 @@ if __name__ == '__main__':
     mode.add_argument('--notes-from', type=Path, help='Trusted main checkout snapshot with history and note files')
     mode.add_argument('--stamp-merge-date', type=Path, metavar='CHANGELOG',
                       help='Fill the latest undated section from the tagged release PR merge')
+    parser.add_argument('--date', help='UTC day the release workflow first prepares this section, YYYY-MM-DD')
     args = parser.parse_args()
     if args.stamp_merge_date is None:
-        finalize(ROOT, args.notes_from)
+        finalize(ROOT, args.notes_from, args.date)
     else:
         history = args.stamp_merge_date.read_text(encoding='utf-8')
         commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
