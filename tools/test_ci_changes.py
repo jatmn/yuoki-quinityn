@@ -657,23 +657,34 @@ class SpriteLayerTests(unittest.TestCase):
                 run_sprite_walks(root, ('enemies',))
 
     def test_stomp_descent_into_a_stripe_record_does_not_count_as_tint(self):
+        broken = textwrap.dedent("""\
+            local function half_graphics(value)
+              if type(value) ~= "table" then
+                return
+              end
+              if value.filename or value.filenames or value.stripes then
+                value.scale = (value.scale or 1) * 0.5
+              end
+            end
+            local function sprites(value, edit)
+              if type(value) ~= "table" then
+                return
+              end
+              if value.filename or value.filenames or value.stripes then
+                if not value.draw_as_shadow then
+                  edit(value)
+                end
+              end
+              for _, child in pairs(value) do
+                sprites(child, edit)
+              end
+            end
+            for _, variant in ipairs(variants) do
+            """)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            proto = root / 'prototypes'
-            proto.mkdir()
-            repo = ROUTER.parents[1]
-            shutil.copy(repo / 'prototypes/sprite_layer.lua', proto / 'sprite_layer.lua')
-            stomp = (repo / 'prototypes/stomp-a-trons.lua').read_text()
-            early_return = (
-                '    return\n'
-                '  end\n'
-                '  for _, child in pairs(value) do\n'
-                '    sprites(child, edit)\n'
-            )
-            if early_return not in stomp:
-                raise AssertionError('stomp sprites() no longer returns at the enclosing layer')
-            stomp = stomp.replace(early_return, early_return.replace('    return\n', '', 1), 1)
-            (proto / 'stomp-a-trons.lua').write_text(stomp)
+            (root / 'prototypes').mkdir()
+            (root / 'prototypes/stomp-a-trons.lua').write_text(broken)
             with self.assertRaisesRegex(AssertionError, 'nested record'):
                 run_sprite_walks(root, ('stomp',))
 
