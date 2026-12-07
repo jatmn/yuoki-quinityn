@@ -346,7 +346,12 @@ def resolve_doc_link(doc, target):
 
 
 def require_archive_link(doc, text):
-    links = [resolve_doc_link(doc, target) for target in MARKDOWN_LINK.findall(text)]
+    # A blank line starts a new paragraph. A ")" there is not the end of the link.
+    links = [
+        resolve_doc_link(doc, match.group(1))
+        for match in MARKDOWN_LINK.finditer(text)
+        if not re.search(r'\n[ \t]*\n', match.group(0))
+    ]
     if ARCHIVE_LOG not in links:
         raise AssertionError(
             f'{doc} must contain a complete inline link to {ARCHIVE_LOG}, including the closing parenthesis. '
@@ -400,6 +405,12 @@ class ArchivedTestLogTests(unittest.TestCase):
             check_archived_test_log(ARCHIVE_BANNER, readme, validation)
         readme = '[Engine log](test-results.txt\n'
         validation = '[Engine log](../test-results.txt)\n'
+        with self.assertRaisesRegex(AssertionError, 'closing parenthesis'):
+            check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = '[Engine log](test-results.txt\n\n)\n'
+        with self.assertRaisesRegex(AssertionError, 'closing parenthesis'):
+            check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = '[Engine log](test-results.txt "October\n\n2026")\n'
         with self.assertRaisesRegex(AssertionError, 'closing parenthesis'):
             check_archived_test_log(ARCHIVE_BANNER, readme, validation)
         readme = '[Engine log](test-results.txt "October 2026 snapshot")\n'
