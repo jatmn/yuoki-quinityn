@@ -87,10 +87,11 @@ source when later changes add notes for the next version. The player changelog
 date and the `info.json` date are already in that commit.
 
 Publishing checks out that exact tag and packages those committed dates. The
-ZIP and the GitHub release use that day. It validates the build and attaches
-only the addon ZIP and SHA256SUMS to GitHub. Both archive name and internal
-folder derive from the packaged info.json. Portal publication uses these same
-bytes. If the Factorio key is absent, GitHub publication succeeds and the job reports that the
+refresh day is the changelog `Date:` line and the `info.json` `date` inside
+the attached ZIP. Release Please opens the GitHub release from the merged
+pull request. This job validates the build and attaches only the addon ZIP
+and SHA256SUMS. Both the archive name and the internal folder derive from
+the packaged info.json. Portal publication uses these same bytes. If the Factorio key is absent, GitHub publication succeeds and the job reports that the
 portal is not connected. A normal feature merge does not publish a stable mod.
 
 The release workflow calls publishing directly: a release created using
