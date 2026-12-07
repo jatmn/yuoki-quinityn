@@ -804,6 +804,20 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn('Date: 2026-11-04\n', changelog.split(SEPARATOR, 2)[1])
         self.assertNotIn('2026-12-01', changelog)
 
+    def test_local_retry_keeps_a_legacy_changelog_date(self):
+        changelog = self.root / 'changelog.txt'
+        info_path = self.root / 'info.json'
+        lines = changelog.read_text().splitlines(keepends=True)
+        self.assertTrue(lines[2].startswith('Date: '))
+        lines[2] = 'Date: 06. 12. 2026\n'
+        changelog.write_text(''.join(lines))
+        before_info = info_path.read_text()
+        self.assertNotIn('"date"', before_info)
+        release_metadata.finalize(self.root, '2026-12-07')
+        self.assertEqual(changelog.read_text(), ''.join(lines))
+        self.assertEqual(info_path.read_text(), before_info)
+        self.assertNotIn('2026-12-07', changelog.read_text())
+
 
 if __name__ == '__main__':
     unittest.main()

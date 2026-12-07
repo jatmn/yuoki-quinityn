@@ -84,6 +84,14 @@ def read_version(root, layout):
     return info, version
 
 
+def iso_day(value):
+    """YYYY-MM-DD, or None for another Factorio date form such as 06. 12. 2026."""
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        return None
+
+
 def write_info_date(root, day, layout):
     """Set info.json's top-level date, keeping every other field. The key sits after version."""
     path = root / layout['info']
@@ -121,8 +129,9 @@ def finalize(root, day=None, source=None, now=None, layout=None):
         # A retry after a failed info.json write copies the prepared section's day. It does not pick a new one.
         section = current[len(header):].split(SEPARATOR)[0]
         stamped = next((line[6:] for line in section.splitlines() if line.startswith('Date: ')), None)
-        if stamped:
-            write_info_date(root, date.fromisoformat(stamped).isoformat(), layout)
+        recovered = iso_day(stamped) if stamped else None
+        if recovered:
+            write_info_date(root, recovered, layout)
         return
     if source is None:
         history, notes = current, collect_notes(pending)
