@@ -346,11 +346,11 @@ def resolve_doc_link(doc, target):
 
 
 def require_archive_link(doc, text):
-    # A blank line starts a new paragraph. A ")" there is not the end of the link.
+    # Match inside each paragraph. A "[" above a blank line must not swallow the link below it.
     links = [
         resolve_doc_link(doc, match.group(1))
-        for match in MARKDOWN_LINK.finditer(text)
-        if not re.search(r'\n[ \t]*\n', match.group(0))
+        for paragraph in re.split(r'\n[ \t]*\n', text)
+        for match in MARKDOWN_LINK.finditer(paragraph)
     ]
     if ARCHIVE_LOG not in links:
         raise AssertionError(
@@ -415,6 +415,9 @@ class ArchivedTestLogTests(unittest.TestCase):
             check_archived_test_log(ARCHIVE_BANNER, readme, validation)
         readme = '[Engine log](test-results.txt "October 2026 snapshot")\n'
         validation = '[Engine log]( ../test-results.txt )\n'
+        check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = 'See the [bracket.\n\n[Engine log](test-results.txt)\n'
+        validation = '[Engine log](../test-results.txt)\n'
         check_archived_test_log(ARCHIVE_BANNER, readme, validation)
 
     def test_dropping_the_archive_banner_fails(self):
