@@ -4,7 +4,7 @@
 No game or dependency mods are loaded. docs/test-results.txt is the archived
 2026-10-07 log, not a live chapter count, so the count check below does not read it.
 """
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import os
 import re
 import shutil
@@ -322,6 +322,34 @@ class GuideChapterCountTests(unittest.TestCase):
 
 
 ARCHIVE_BANNER = 'Archived snapshot, not the current validation run.\n'
+ARCHIVE_LOG = 'docs/test-results.txt'
+MARKDOWN_LINK = re.compile(r'\[[^\]]*\]\(([^)\s]+)')
+
+
+def resolve_doc_link(doc, target):
+    target = target.split('#', 1)[0]
+    if not target or '://' in target or target.startswith('mailto:'):
+        return None
+    combined = PurePosixPath(target) if target.startswith('/') else PurePosixPath(doc).parent / target
+    parts = []
+    for part in combined.parts:
+        if part == '..':
+            if parts:
+                parts.pop()
+        elif part != '.':
+            parts.append(part)
+    return '/'.join(parts).lstrip('/')
+
+
+def require_archive_link(doc, text):
+    links = [resolve_doc_link(doc, target) for target in MARKDOWN_LINK.findall(text)]
+    if ARCHIVE_LOG not in links:
+        raise AssertionError(
+            f'{doc} must link to {ARCHIVE_LOG}. '
+            'That file is the 2026-10-07 log, hand-edited through #49. '
+            'At bd2434a (#60) it still said 125 guide chapters while tests/prototypes.py asserted 140. '
+            'Point the link at the archived log and run tools/test.py for a current result.'
+        )
 
 
 def check_archived_test_log(log, readme, validation):
@@ -332,17 +360,8 @@ def check_archived_test_log(log, readme, validation):
             '125 guide chapters while tests/prototypes.py moved on. Do not present it as the live result; '
             'run tools/test.py.'
         )
-    if 'record the current run' in validation or 'records the current run' in validation:
-        raise AssertionError(
-            'docs/contributing/validation.md still says docs/test-results.txt records the current run. '
-            'Call it an archived snapshot and point readers at tools/test.py. '
-            '#60 still said 125 chapters in that log while tests/prototypes.py asserted 140.'
-        )
-    if 'Archived engine-test log' not in validation or 'Archived engine-test log' not in readme:
-        raise AssertionError(
-            'docs/README.md and docs/contributing/validation.md must link the file as '
-            '"Archived engine-test log". It is not the live result; run tools/test.py.'
-        )
+    require_archive_link('docs/README.md', readme)
+    require_archive_link('docs/contributing/validation.md', validation)
 
 
 def archived_test_log(root):
@@ -357,17 +376,31 @@ class ArchivedTestLogTests(unittest.TestCase):
     def test_engine_log_stays_an_archived_snapshot(self):
         archived_test_log(ROUTER.parents[1])
 
-    def test_calling_the_log_the_current_run_fails(self):
-        # docs/contributing/validation.md through bd2434a (#60) and on main before this change.
-        historical = '[Compact test results](../test-results.txt) record the current run.'
-        with self.assertRaisesRegex(AssertionError, 'records the current run'):
-            check_archived_test_log(ARCHIVE_BANNER, 'Archived engine-test log', historical)
+    def test_current_run_instructions_can_name_tools_test(self):
+        readme = 'To record the current run, use `tools/test.py`.\n[Engine log](test-results.txt)\n'
+        validation = (
+            'To record the current run, use `tools/test.py`.\n'
+            '[Engine log](../test-results.txt)\n'
+        )
+        check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+
+    def test_archive_link_must_resolve_to_the_log(self):
+        readme = '[Archived engine-test log](not-the-log.txt)\n'
+        validation = '[Archived engine-test log](../test-results.txt)\n'
+        with self.assertRaisesRegex(AssertionError, 'docs/test-results.txt'):
+            check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = '[Engine log](test-results.txt)\n'
+        validation = 'Archived engine-test log\n'
+        with self.assertRaisesRegex(AssertionError, 'docs/test-results.txt'):
+            check_archived_test_log(ARCHIVE_BANNER, readme, validation)
 
     def test_dropping_the_archive_banner_fails(self):
         # The file's original first line, still present at bd2434a (#60).
         historical = 'Quinityn 0.1.0 development; Factorio 2.1.21 + Space Age\n'
+        readme = '[Engine log](test-results.txt)\n'
+        validation = '[Engine log](../test-results.txt)\n'
         with self.assertRaisesRegex(AssertionError, 'Archived snapshot'):
-            check_archived_test_log(historical, 'Archived engine-test log', 'Archived engine-test log')
+            check_archived_test_log(historical, readme, validation)
 
 
 if __name__ == '__main__':
