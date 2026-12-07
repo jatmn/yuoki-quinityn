@@ -118,7 +118,12 @@ def finalize(root, day=None, source=None, now=None, layout=None):
     header = SEPARATOR + f'Version: {version}\n'
     if source is None and not pending and current.startswith(header):
         validate_changelog(current, version)
-        return  # No new source: a local retry keeps the prepared section and its date.
+        # A retry after a failed info.json write copies the prepared section's day. It does not pick a new one.
+        section = current[len(header):].split(SEPARATOR)[0]
+        stamped = next((line[6:] for line in section.splitlines() if line.startswith('Date: ')), None)
+        if stamped:
+            write_info_date(root, date.fromisoformat(stamped).isoformat(), layout)
+        return
     if source is None:
         history, notes = current, collect_notes(pending)
     else:

@@ -17,7 +17,7 @@ import zipfile
 
 import publish_mod
 import release_metadata
-from release_notes import NOTES, SEPARATOR
+from release_notes import NOTES, SEPARATOR, next_patch
 import validate_package
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -763,6 +763,46 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotIn('2026-12-08', text.split(SEPARATOR, 2)[1])
         self.assertEqual(json.loads((self.root / 'info.json').read_text())['date'], '2026-12-07')
         self.assertIn('Date: 2026-12-06\n', text.split(SEPARATOR, 2)[2])
+
+    def test_snapshot_after_a_dated_release_omits_that_date(self):
+        major, minor, patch_number = map(int, self.version.split('.'))
+        released = f'{major}.{minor}.{patch_number + 1}'
+        self.bump(released)
+        release_metadata.finalize(self.root, '2031-02-03')
+        notes = self.root / NOTES
+        notes.mkdir(parents=True)
+        (notes / 'next.txt').write_text('  Features:\n    - Next change.\n')
+        subprocess.run(['git', 'add', '--', str(NOTES)], cwd=self.root, check=True)
+        upcoming = next_patch(released)
+        self.build()
+        validate_package.validate(self.out)
+        with zipfile.ZipFile(self.out / f'yuoki-quinityn_{upcoming}.zip') as archive:
+            packed = json.loads(archive.read(f'yuoki-quinityn_{upcoming}/info.json'))
+            text = archive.read(f'yuoki-quinityn_{upcoming}/changelog.txt').decode()
+        self.assertNotIn('date', packed)
+        self.assertEqual(packed['version'], upcoming)
+        newest = text.split(SEPARATOR)[1]
+        self.assertIn('Development snapshot.', newest)
+        self.assertNotIn('Date:', newest)
+        self.assertIn('Date: 2031-02-03', text.split(SEPARATOR, 2)[2])
+        on_disk = json.loads((self.root / 'info.json').read_text())
+        self.assertEqual(on_disk['date'], '2031-02-03')
+        self.assertEqual(on_disk['version'], released)
+
+    def test_local_retry_copies_the_prepared_date_into_info_json(self):
+        major, minor, patch_number = map(int, self.version.split('.'))
+        self.bump(f'{major}.{minor}.{patch_number + 1}')
+        release_metadata.finalize(self.root, '2026-11-04')
+        changelog = (self.root / 'changelog.txt').read_text()
+        info_path = self.root / 'info.json'
+        info = json.loads(info_path.read_text())
+        del info['date']
+        info_path.write_text(json.dumps(info, indent=2) + '\n')
+        release_metadata.finalize(self.root, '2026-12-01')
+        self.assertEqual((self.root / 'changelog.txt').read_text(), changelog)
+        self.assertEqual(json.loads(info_path.read_text())['date'], '2026-11-04')
+        self.assertIn('Date: 2026-11-04\n', changelog.split(SEPARATOR, 2)[1])
+        self.assertNotIn('2026-12-01', changelog)
 
 
 if __name__ == '__main__':

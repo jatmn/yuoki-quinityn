@@ -32,7 +32,10 @@ to the release workflow. See the [official Factorio format](https://lua-api.fact
 
 Development ZIPs combine pending entries by category under the next
 numeric patch in the bundled changelog and set the bundled `info.json` to that
-version. The source note files stay in the repository and outside the ZIP.
+version. That snapshot leaves `date` out of `info.json`, because its new
+changelog section has no date. The previous release's day stays on disk and
+on the published section. The source note files stay in the repository and
+outside the ZIP.
 Stable validation requires all pending files to have been consumed.
 
 After Release Please updates the release branch’s version files, the Release
@@ -41,7 +44,8 @@ files from the release PR. Each refresh writes the Pacific calendar day
 (`TZ=America/Los_Angeles date +%F`) on that newest section and in the top-level
 `date` field of `info.json`, adding the field when it is absent. Both files
 receive that same day. A later refresh overwrites both. A local retry of
-the tool without `--notes-from` keeps the prepared day; the workflow always
+the tool without `--notes-from` copies the prepared section's day into
+`info.json` and does not pick a new day. The workflow always
 passes `--notes-from`. Older released sections
 keep the dates already recorded, including v0.1.4 at `2026-12-06`. If there are
 no player notes, the new section says “No player-facing changes.” CI details
