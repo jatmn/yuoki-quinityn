@@ -27,10 +27,14 @@ def note_files(root, notes=None):
         return []
     if not directory.is_dir():
         raise ValueError(f'{NOTES} must be a directory')
-    files = sorted(directory.iterdir())
-    for path in files:
+    files = []
+    for path in sorted(directory.iterdir()):
+        # Placeholders keep the empty folder in git. They are not player notes.
+        if path.name in {'README.md', '.gitkeep'}:
+            continue
         if path.is_symlink() or not path.is_file() or path.suffix != '.txt':
             raise ValueError(f'{path}: expected a regular .txt file in {NOTES}')
+        files.append(path)
     return files
 
 

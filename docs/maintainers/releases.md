@@ -86,11 +86,11 @@ checks that main commit against the release head. Exit status 1 means main is
 not an ancestor of that head, so the run leaves the PR as it is. Any other
 non-zero status is a git failure.
 Fragments and the pending date are stamped on the next refresh that moves the
-release branch onto that main commit. Before copying notes, and again before
-pushing, the workflow compares origin's `main` tip with this run. If main has
-moved, the job exits without changing the release branch. A failed
-`git ls-remote` fails the job. Copied notes skip `changelog/unreleased/README.md`
-and `.gitkeep`.
+release branch onto that main commit. The same comparison runs before Release
+Please updates that branch, before copying notes, and again before pushing.
+If main has moved, Release Please is skipped and the job leaves the release
+branch unchanged. A failed `git ls-remote` fails the job. Copied notes, and
+package note discovery, skip `changelog/unreleased/README.md` and `.gitkeep`.
 
 `tools/release_metadata.py` is the command the other Factorio repos run. Paths
 and the timezone default to this layout and `America/Los_Angeles`. A repo that

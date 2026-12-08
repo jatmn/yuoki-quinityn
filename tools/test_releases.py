@@ -17,7 +17,7 @@ import zipfile
 
 import publish_mod
 import release_metadata
-from release_notes import NOTES, SEPARATOR, next_patch
+from release_notes import NOTES, SEPARATOR, next_patch, note_files
 import validate_package
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1503,6 +1503,85 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(current.returncode, 0, current.stderr)
             self.assertIn('continued', current.stdout)
             self.assertNotIn('Main advanced', current.stdout)
+
+    def test_stale_rerun_gates_release_please(self):
+        """An old event SHA must not let Release Please rewrite a finalized branch."""
+        workflow = (ROOT / '.github/workflows/release.yml').read_text()
+        marker = '      - name: Stop when this run is no longer the main tip\n'
+        self.assertEqual(workflow.count(marker), 1)
+        step, following = workflow.split(marker, 1)[1].split('\n      - ', 1)
+        script = textwrap.dedent(step.split('        run: |\n', 1)[1])
+        release_step = following.split('\n      - name:', 1)[0]
+        self.assertTrue(release_step.startswith('uses: googleapis/release-please-action@'))
+        self.assertIn("if: steps.tip.outputs.current == 'true'", release_step)
+        finalize = workflow.split('      - name: Finalize player notes on the verified release branch\n', 1)[1]
+        self.assertTrue(finalize.startswith("        if: steps.tip.outputs.current == 'true'\n"))
+        self.commit_release_fixture()
+        old = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=self.root, text=True).strip()
+        git = ['git', '-c', 'user.name=Release test', '-c', 'user.email=release@example.invalid',
+               '-c', 'commit.gpgSign=false']
+        subprocess.run([*git, 'checkout', '-q', '-b', 'release-please--branches--main'], cwd=self.root, check=True)
+        subprocess.run([*git, 'commit', '--allow-empty', '-qm', 'chore: finalize player changelog metadata'],
+                       cwd=self.root, check=True)
+        finalized = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=self.root, text=True).strip()
+        subprocess.run([*git, 'checkout', '-q', '-B', 'main', old], cwd=self.root, check=True)
+        subprocess.run([*git, 'commit', '--allow-empty', '-qm', 'docs: later main'], cwd=self.root, check=True)
+        current = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=self.root, text=True).strip()
+        remote = Path(self.temp.name) / 'origin.git'
+        subprocess.run(['git', 'init', '--bare', '-q', str(remote)], check=True)
+        subprocess.run(['git', 'remote', 'add', 'origin', str(remote)], cwd=self.root, check=True)
+        subprocess.run(['git', 'push', '-q', 'origin', 'main'], cwd=self.root, check=True)
+        subprocess.run(['git', 'push', '-q', 'origin', finalized + ':refs/heads/release-please--branches--main'],
+                       cwd=self.root, check=True)
+        branch = 'refs/heads/release-please--branches--main'
+        output = Path(self.temp.name) / 'tip-output'
+
+        def run_tip(event_sha):
+            output.write_text('')
+            return subprocess.run(
+                ['bash', '-e', '-c', script], cwd=self.root, capture_output=True, text=True,
+                env={**os.environ, 'GITHUB_SHA': event_sha, 'GITHUB_OUTPUT': str(output)})
+
+        def release_head():
+            return subprocess.check_output(
+                ['git', 'ls-remote', 'origin', branch], cwd=self.root, text=True).split()[0]
+
+        # The workspace is current main. The event is the older commit.
+        subprocess.run(['git', 'checkout', '-q', '--detach', current], cwd=self.root, check=True)
+        stale = run_tip(old)
+        self.assertEqual(stale.returncode, 0, stale.stderr)
+        self.assertIn('Main advanced', stale.stdout)
+        self.assertIn('current=false', output.read_text())
+        self.assertEqual(release_head(), finalized)
+        fresh = run_tip(current)
+        self.assertEqual(fresh.returncode, 0, fresh.stderr)
+        self.assertNotIn('Main advanced', fresh.stdout)
+        self.assertIn('current=true', output.read_text())
+        subprocess.run(
+            ['git', 'push', '-q', '--force', 'origin', current + ':refs/heads/release-please--branches--main'],
+            cwd=self.root, check=True)
+        self.assertEqual(release_head(), current)
+        subprocess.run(
+            ['git', 'push', '-q', '--force', 'origin', finalized + ':refs/heads/release-please--branches--main'],
+            cwd=self.root, check=True)
+        subprocess.run(['git', 'remote', 'set-url', 'origin', str(remote) + '-missing'], cwd=self.root, check=True)
+        failed = run_tip(current)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn('git ls-remote failed', failed.stderr)
+        subprocess.run(['git', 'remote', 'set-url', 'origin', str(remote)], cwd=self.root, check=True)
+        self.assertEqual(release_head(), finalized)
+
+    def test_package_note_discovery_skips_placeholders(self):
+        notes = self.root / NOTES
+        notes.mkdir(parents=True)
+        (notes / 'README.md').write_text('not a player note\n')
+        (notes / '.gitkeep').write_text('')
+        self.assertEqual(note_files(self.root), [])
+        (notes / 'fix.txt').write_text('  Bugfixes:\n    - Real note.\n')
+        self.assertEqual([path.name for path in note_files(self.root)], ['fix.txt'])
+        (notes / 'notes.md').write_text('no\n')
+        with self.assertRaisesRegex(ValueError, r'regular \.txt file'):
+            note_files(self.root)
 
     def commit_release_fixture(self):
         subprocess.run(
