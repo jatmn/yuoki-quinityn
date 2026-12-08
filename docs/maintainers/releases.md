@@ -40,21 +40,50 @@ Stable validation requires all pending files to have been consumed.
 
 After Release Please updates the release branch’s version files, the Release
 workflow assembles main’s notes into `changelog.txt` and removes the consumed
-files from the release PR. Each refresh writes one calendar day on that newest
-section and in the top-level `date` field of `info.json`, adding the field when
-it is absent. The command computes that day in the configured timezone, which
-defaults to `America/Los_Angeles`. `--date` overrides it. The workflow calls
-`tools/release_metadata.py --notes-from` and does not pass a shell date, so a
-timezone in `tools/release-metadata.json` is the one that is used. Both files
-receive that same day. A later refresh overwrites both. A local retry of the
-tool without `--notes-from` copies a prepared `YYYY-MM-DD` into `info.json` and
-does not pick a new day. When that section has no copyable day, the retry
-removes a stale `info.json` date and leaves the changelog text as written. The
-workflow always passes `--notes-from`. Older released sections keep the dates
-already recorded, including v0.1.4 at `2026-12-06`. If there are no player
-notes, the new section says “No player-facing changes.” CI details stay in the
+files from the release PR. `tools/release_notes.py` assembles those notes, the
+same way a development package does. A line repeated within one category is a
+duplicate, including a continuation shared by two bullets. Finalize applies
+that check to the generated changelog before it writes `changelog.txt` or
+`info.json` and before it removes the fragment files. A rejection leaves those
+files unchanged. `tools/release_metadata.py` then stamps that refresh’s calendar
+day (`YYYY-MM-DD`) into the newest section and the top-level `date` in
+`info.json`, adding the key when it is missing. When the release version is
+already that newest committed section, a `--notes-from` refresh replaces the
+date in place and folds fragment lines into the section. A source `info.json`
+in that directory, when present, must name the same section. A newer version
+prepends a section. A local run does not fold fragments into the published
+section: those notes belong to the next release, and the version must be newer
+than the changelog. A 99-dash separator counts only at the start of a line, so
+a bullet that contains the same run of dashes stays one entry. The day is today
+in the configured timezone, `America/Los_Angeles` unless
+`tools/release-metadata.json` or `--config` sets another. The workflow calls
+`tools/release_metadata.py --notes-from` and does not pass a date. `--date` is
+an explicit override and must be a real calendar day written `YYYY-MM-DD`. A
+week date such as `2026-W01-1` or a compact day such as `20261207` is rejected
+before either file is written. The same check applies when writing
+`info.json`'s date. A later refresh overwrites that pending day in both files.
+Older released sections keep the dates and line endings they were published
+with, including v0.1.4 at `2026-12-06`. A release without fragments gets a
+“No player-facing changes.” entry. Folding a fragment into that section removes
+that exact placeholder line and keeps every other line. If writing `info.json`
+fails after `changelog.txt` was replaced, the previous changelog bytes are
+restored. A local retry without `--date` copies a prepared `YYYY-MM-DD` into
+`info.json` and does not pick a new day. `--date` on that same pending section
+replaces the date already written there. When that section has no copyable day,
+the retry removes a stale `info.json` date and leaves the changelog text as
+written. The workflow always passes `--notes-from`. CI details stay in the
 GitHub notes. `docs/CHANGELOG.md` is still Release Please’s file. Its heading
 date is the day Release Please generates that heading.
+Release Please is configured with top-level `"always-update": true`, so an
+open release PR’s branch is rebuilt from `main` on every push to `main`,
+including a same-day `docs:` or `chore:` merge that adds a changelog fragment
+without changing the generated pull request body. Finalize then runs and
+deletes those fragments on the release branch. `git merge-base --is-ancestor`
+checks that main commit against the release head. Exit status 1 means main is
+not an ancestor of that head, so the run leaves the PR as it is. Any other
+non-zero status is a git failure.
+Fragments and the pending date are stamped on the next refresh that moves the
+release branch onto that main commit.
 `tools/release_metadata.py` is the command the other Factorio repos run. Paths
 and the timezone default to this layout and `America/Los_Angeles`. A repo that
 differs puts overrides in `tools/release-metadata.json` (`timezone`, `info`,
@@ -93,12 +122,13 @@ date and the `info.json` date are already in that commit.
 Publishing checks out that exact tag and packages those committed dates. The
 refresh day is the changelog `Date:` line and the `info.json` `date` inside
 the attached ZIP. Release Please opens the GitHub release from the merged
-pull request. Validation of a stable tag fails when the newest changelog
-section has no date, when a `YYYY-MM-DD` date on that section is missing
-from `info.json` or differs from it, and when that text is not a real calendar
-day, such as `2026-02-30`. A legacy Factorio date such as `06. 12. 2026` does
-not require `info.json` to gain a date. This job then attaches only the addon ZIP
-and SHA256SUMS. Both the archive name and the internal folder derive from
+pull request. A stable package compares the newest section with either line
+ending. That section needs a `Date:` line. A value written as `YYYY-MM-DD`
+must be a real calendar day, so `2026-02-30` fails even when `info.json` has
+no date, and a real day must match `info.json`'s `date`. A legacy date such as
+`06. 12. 2026` is packaged without an `info.json` date. An `info.json` date
+beside that legacy text, or a different `YYYY-MM-DD`, fails the check. This job
+then attaches only the addon ZIP and SHA256SUMS. Both the archive name and the internal folder derive from
 the packaged info.json. Portal publication uses these same bytes. If the Factorio key is absent, GitHub publication succeeds and the job reports that the
 portal is not connected. A normal feature merge does not publish a stable mod.
 
