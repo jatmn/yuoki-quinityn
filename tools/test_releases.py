@@ -4,7 +4,7 @@ import hashlib
 import io
 import json
 import os
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 import shutil
 import subprocess
@@ -979,12 +979,14 @@ class ReleaseTests(unittest.TestCase):
         committed = release_metadata._section_day(newest)
         self.assertTrue(release_metadata._copyable_day(committed))
         self.assertIn(f'Date: {committed}\n', newest)
+        mismatch = (date.fromisoformat(committed) + timedelta(days=1)).isoformat()
+        self.assertNotEqual(mismatch, committed)
         info.pop('date', None)
         info_path.write_text(json.dumps(info, indent=2) + '\n')
         self.build()
         with self.assertRaisesRegex(ValueError, 'does not match'):
             validate_package.validate(self.out, tag=self.tag)
-        info['date'] = '2026-01-01'
+        info['date'] = mismatch
         info_path.write_text(json.dumps(info, indent=2) + '\n')
         self.build()
         with self.assertRaisesRegex(ValueError, 'does not match'):
