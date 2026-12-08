@@ -975,8 +975,10 @@ class ReleaseTests(unittest.TestCase):
         changelog = self.root / 'changelog.txt'
         info_path = self.root / 'info.json'
         info = json.loads(info_path.read_text())
-        committed = '2026-12-06'
-        self.assertIn(f'Date: {committed}\n', changelog.read_text().split(SEPARATOR, 2)[1])
+        newest = changelog.read_text().split(SEPARATOR, 2)[1]
+        committed = release_metadata._section_day(newest)
+        self.assertTrue(release_metadata._copyable_day(committed))
+        self.assertIn(f'Date: {committed}\n', newest)
         info.pop('date', None)
         info_path.write_text(json.dumps(info, indent=2) + '\n')
         self.build()
@@ -998,7 +1000,7 @@ class ReleaseTests(unittest.TestCase):
         info_path.write_text(json.dumps(info, indent=2) + '\n')
         self.build()
         validate_package.validate(self.out, tag=self.tag)
-        info['date'] = '2026-12-06'
+        info['date'] = committed
         info_path.write_text(json.dumps(info, indent=2) + '\n')
         self.build()
         with self.assertRaisesRegex(ValueError, 'does not match'):
