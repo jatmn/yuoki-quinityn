@@ -1675,13 +1675,30 @@ class ReleaseTests(unittest.TestCase):
         info_path.write_text(json.dumps(info, indent=2) + '\n')
         history = self.older_changelog_sections()
         crlf_older = history.replace('\n', '\r\n')
-        text = (SEPARATOR + f'Version: {self.version}\nDate:\n  Info:\n'
-                '    - Pending.\n' + crlf_older)
-        expected = (SEPARATOR + f'Version: {self.version}\n  Info:\n    - Pending.\n' + crlf_older)
-        changelog.write_bytes(text.encode('utf-8'))
-        release_metadata.finalize(self.root)
-        self.assertEqual(changelog.read_bytes(), expected.encode('utf-8'))
-        self.assertNotIn('date', json.loads(info_path.read_text()))
+        for date_line in ('Date:\n', 'Date:   \n'):
+            with self.subTest(date_line=date_line):
+                text = (SEPARATOR + f'Version: {self.version}\n{date_line}'
+                        '  Info:\n    - Pending.\n' + crlf_older)
+                expected = (SEPARATOR + f'Version: {self.version}\n  Info:\n'
+                            '    - Pending.\n' + crlf_older)
+                changelog.write_bytes(text.encode('utf-8'))
+                release_metadata.finalize(self.root)
+                self.assertEqual(changelog.read_bytes(), expected.encode('utf-8'))
+                self.assertNotIn('date', json.loads(info_path.read_text()))
+
+    def test_local_retry_still_rejects_trailing_whitespace_on_entries(self):
+        changelog = self.root / 'changelog.txt'
+        info_path = self.root / 'info.json'
+        info = json.loads(info_path.read_text())
+        info['date'] = '2026-11-04'
+        info_path.write_text(json.dumps(info, indent=2) + '\n')
+        history = self.older_changelog_sections()
+        text = (SEPARATOR + f'Version: {self.version}\nDate: 2026-11-04\n  Info:\n'
+                '    - Pending. \n' + history)
+        changelog.write_text(text)
+        with self.assertRaisesRegex(ValueError, 'whitespace'):
+            release_metadata.finalize(self.root)
+        self.assertEqual(changelog.read_text(), text)
 
     def test_local_retry_rejects_unspaced_date_header(self):
         changelog = self.root / 'changelog.txt'

@@ -219,15 +219,17 @@ def validate_notes(text, expected):
             saw_entry = True
 
         for line in lines:
-            if '\t' in line or line.rstrip() != line:
-                raise ValueError('Changelog contains tabs or trailing whitespace')
             if not line:
                 continue
             if _date_line_header(line):
+                # Blank headers (Date:, Date:   ) are cleaned on local retry, not whitespace errors.
                 close_entry()
                 if has_date:
                     raise ValueError('Duplicate changelog date')
                 has_date = True
+                continue
+            if '\t' in line or line.rstrip() != line:
+                raise ValueError('Changelog contains tabs or trailing whitespace')
             elif re.fullmatch(r'  \S.*:', line):
                 close_entry()
                 if category is not None and not has_entry:
