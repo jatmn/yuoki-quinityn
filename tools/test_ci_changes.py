@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regressions for CI routing, Lua selection and the guide-chapter count.
+"""Regressions for CI routing, Lua selection, guide chapters and sprite layers.
 
 No game or dependency mods are loaded. docs/test-results.txt is a dated run
 log, not the live chapter count, so it is not one of the sources below.
@@ -221,6 +221,10 @@ class RoutingTests(unittest.TestCase):
             (['docs/development.md', 'AGENTS.md', 'CONTRIBUTING.md'], set()),
             (['docs/guides/progression.md'], {'python'}),
             (['docs/contributing/validation.md'], {'python'}),
+            (['prototypes/sprite_layer.lua'], {'lua', 'python', 'package'}),
+            (['prototypes/production.lua'], {'lua', 'python', 'package'}),
+            (['prototypes/enemies.lua'], {'lua', 'python', 'package'}),
+            (['prototypes/stomp-a-trons.lua'], {'lua', 'python', 'package'}),
             (['.gitignore', '.github/CODEOWNERS', 'build/generated.txt'], set()),
             (['.luacheckrc', '.stylua.toml'], {'lua'}),
             (['.ruff.toml'], {'python'}),
@@ -317,6 +321,346 @@ class GuideChapterCountTests(unittest.TestCase):
                         with self.assertRaisesRegex(AssertionError, error):
                             guide_chapter_counts(copy)
                 doc.write_text(original)
+
+
+# The #41 graphics walk treated a layer as a sprite only when it also had width
+# or size, so filename-only Cimota layers stayed untinted (cd7c6f7).
+WIDTH_AND_SIZE_FILTER = re.compile(
+    r'\(value\.filename or value\.filenames or value\.stripes\)\s*and\s*\(value\.width or value\.size\)'
+)
+def reject_width_and_size_sprite_filter(path, text):
+    if WIDTH_AND_SIZE_FILTER.search(text):
+        raise AssertionError(
+            f'{path}: sprite detection required width or size, so a visible layer with only '
+            'filename, filenames, or stripes stayed untinted (#41, cd7c6f7). '
+            'Call sprite_layer(value) from prototypes/sprite_layer.lua. '
+            'Only prototypes/enemies.lua may call sprite_layer(value, true), because that walk also meets sounds.'
+        )
+
+
+def sprite_layer_contract(root):
+    """Reject the cd7c6f7 width-or-size filter in source; walks prove tint behavior."""
+    for path in root.rglob('*.lua'):
+        if {'build', '.git'} & set(path.parts):
+            continue
+        reject_width_and_size_sprite_filter(path.relative_to(root).as_posix(), path.read_text())
+
+
+WALK_MARKERS = {
+    'cimota': ('prototypes/production.lua', 'local separator = copy(', ('tint_visible_sprites',)),
+    'enemies': (
+        'prototypes/enemies.lua',
+        'for _, size in ipairs({ "small", "medium", "big", "behemoth" }) do',
+        ('tint_visuals',),
+    ),
+    'stomp': ('prototypes/stomp-a-trons.lua', 'for _, variant in ipairs(variants) do', ('half_graphics', 'sprites')),
+}
+
+UNTINTED = (
+    'stayed untinted. A visible layer with only filename, filenames, or stripes must still be tinted '
+    '(#41, cd7c6f7). Call sprite_layer(value) and do not also require width or size. '
+    'Width and size belong only in sprite_layer(value, true), which is the enemy walk.'
+)
+
+
+def lua_long(source):
+    eq = '='
+    while f']{eq}]' in source:
+        eq += '='
+    return f'[{eq}[{source}]{eq}]'
+
+
+def export_walk(source, marker, names):
+    at = source.find(marker)
+    if at < 0:
+        raise AssertionError(
+            f'sprite walk loader could not find {marker!r}. '
+            'The Cimota, stomp, and enemy walks must stay loadable so a width-or-size filter fails the tint check '
+            '(#41, cd7c6f7).'
+        )
+    prefix = source[:at]
+    for name in names:
+        needle = f'local function {name}'
+        if needle not in prefix:
+            raise AssertionError(
+                f'{needle} is missing above {marker!r}. '
+                'The walk has to stay a Lua function the tint check can run (#41, cd7c6f7).'
+            )
+        prefix = prefix.replace(needle, f'function {name}', 1)
+    return prefix
+
+
+def sprite_walk_program(root, parts):
+    loads = []
+    for part in parts:
+        path, marker, names = WALK_MARKERS[part]
+        prefix = export_walk((root / path).read_text(), marker, names)
+        loads.append(f'load_walk({lua_long(prefix)})')
+    helper = ''
+    if (root / 'prototypes/sprite_layer.lua').is_file():
+        helper = textwrap.dedent(f"""\
+            local sprite_layer = require("prototypes.sprite_layer")
+            if not sprite_layer({{ filename = "visible-only.png" }})
+                or not sprite_layer({{ filenames = {{ "sheet.png" }} }})
+                or not sprite_layer({{ stripes = {{ {{}} }} }}) then
+              error("{UNTINTED}", 0)
+            end
+            if sprite_layer({{ filename = "sound.ogg" }}, true) then
+              error("sprite_layer(value, true) accepted a filename-only sound. "
+                .. "The enemy walk uses that flag because sounds also have a filename (#41, cd7c6f7).", 0)
+            end
+            if not sprite_layer({{ filename = "body.png", width = 1 }}, true) then
+              error("sprite_layer(value, true) rejected a layer that has a width (#41, cd7c6f7).", 0)
+            end
+            """)
+    checks = []
+    if 'cimota' in parts:
+        checks.append(textwrap.dedent(f"""\
+            local expected_cimota = {{ 0.8, 0.45, 1 }}
+            local function same_tint(got, want, label)
+              if type(got) ~= "table" then
+                error(label .. " {UNTINTED}", 0)
+              end
+              for i = 1, 3 do
+                if math.abs((got[i] or 0) - want[i]) > 1e-6 then
+                  error(label .. " used the wrong tint (#41, cd7c6f7).", 0)
+                end
+              end
+            end
+            local function expect_cimota(layer, label)
+              tint_visible_sprites(layer)
+              same_tint(layer.tint, expected_cimota, label)
+            end
+            expect_cimota({{ filename = "visible-only.png" }}, "Cimota filename layer")
+            expect_cimota({{ filenames = {{ "sheet.png" }} }}, "Cimota filenames layer")
+            expect_cimota({{ stripes = {{ {{ filename = "stripe.png", width_in_frames = 1, height_in_frames = 1 }} }} }}, "Cimota stripes layer")
+            local nested = {{ layers = {{ {{ filename = "nested.png" }} }} }}
+            tint_visible_sprites(nested)
+            same_tint(nested.layers[1].tint, expected_cimota, "nested Cimota filename layer")
+            local shadow = {{ filename = "shadow.png", draw_as_shadow = true }}
+            tint_visible_sprites(shadow)
+            if shadow.tint ~= nil then
+              error("Cimota walk tinted a shadow. Shadows stay untinted.", 0)
+            end
+            """))
+    if 'enemies' in parts:
+        checks.append(textwrap.dedent("""\
+            local sound = { filename = "step.ogg" }
+            tint_visuals(sound)
+            if sound.tint ~= nil then
+              error("a filename-only sound was tinted. prototypes/enemies.lua must call "
+                .. "sprite_layer(value, true) because that walk meets sounds, which also have a filename "
+                .. "(#41, cd7c6f7).", 0)
+            end
+            -- royal_violet + violet_tint() on a white source (prototypes/enemies.lua)
+            local expected_violet = { 112 / 184, 64 / 184, 1 }
+            local function expect_violet(got, label)
+              if type(got) ~= "table" then
+                error(label, 0)
+              end
+              for i = 1, 3 do
+                if math.abs((got[i] or 0) - expected_violet[i]) > 1e-6 then
+                  error(label .. " used the wrong violet tint (#41, cd7c6f7).", 0)
+                end
+              end
+            end
+            local body = { filename = "body.png", width = 1 }
+            tint_visuals(body)
+            expect_violet(body.tint, "enemy walk left a dimensioned sprite untinted")
+            local particle = { type = "create-particle" }
+            tint_visuals(particle)
+            expect_violet(particle.tint, "enemy walk stopped tinting create-particle effects")
+            """))
+    if 'stomp' in parts:
+        checks.append(textwrap.dedent(f"""\
+            local function expect_stomp(layer, label)
+              local edited = nil
+              sprites(layer, function(sprite)
+                if edited ~= nil then
+                  error(label .. " tinted a nested record after the enclosing layer. "
+                    .. "Stripe records are not sprites (#41, cd7c6f7).", 0)
+                end
+                edited = sprite
+                sprite.tint = {{ 1, 1, 1 }}
+              end)
+              if edited ~= layer then
+                error(label .. " {UNTINTED} Tint the enclosing layer. "
+                  .. "A tint on a nested stripe record does not count.", 0)
+              end
+            end
+            expect_stomp({{ filename = "torso.png" }}, "stomp filename layer")
+            expect_stomp({{ filenames = {{ "torso.png" }} }}, "stomp filenames layer")
+            local striped = {{ stripes = {{ {{ filename = "torso.png" }} }} }}
+            expect_stomp(striped, "stomp stripes layer")
+            if striped.stripes[1].tint ~= nil then
+              error("stomp walk tinted a stripe record. Stripe records are not sprites (#41, cd7c6f7).", 0)
+            end
+            local shadow = {{ filename = "shadow.png", draw_as_shadow = true }}
+            local shadow_edited = false
+            sprites(shadow, function()
+              shadow_edited = true
+            end)
+            if shadow_edited then
+              error("stomp walk tinted a shadow. Shadows stay untinted.", 0)
+            end
+            local leg = {{ filename = "leg.png" }}
+            half_graphics(leg)
+            if leg.scale ~= 0.5 then
+              error("stomp half_graphics filename layer {UNTINTED}", 0)
+            end
+            """))
+    return (
+        f'package.path = {lua_long(str(root))} .. "/?.lua;" .. package.path\n'
+        'table.deepcopy = function(value) return value end\n'
+        'data = { extend = function() end }\n'
+        'package.preload.util = function() return {} end\n'
+        'local function load_walk(source)\n'
+        '  local chunk, err = load(source, "sprite-walk", "t")\n'
+        '  if not chunk then error(err) end\n'
+        '  chunk()\n'
+        'end\n'
+        + '\n'.join(loads)
+        + '\n'
+        + helper
+        + '\n'.join(checks)
+    )
+
+
+def run_sprite_walks(root, parts=('cimota', 'enemies', 'stomp')):
+    lua = shutil.which('lua5.2')
+    if lua is None:
+        raise AssertionError(
+            'lua5.2 is required to run the sprite walks. '
+            'A source scan misses a width-or-size check written after sprite_layer(value) (#41, cd7c6f7).'
+        )
+    result = subprocess.run(
+        [lua, '-'], input=sprite_walk_program(root, parts), capture_output=True, text=True,
+    )
+    if result.returncode != 0:
+        raise AssertionError((result.stderr or result.stdout).strip())
+
+
+class SpriteLayerTests(unittest.TestCase):
+    def test_graphics_walks_use_the_shared_sprite_layer(self):
+        sprite_layer_contract(ROUTER.parents[1])
+
+    def test_walks_tint_layers_that_have_no_dimensions(self):
+        run_sprite_walks(ROUTER.parents[1])
+
+    def test_width_and_size_filter_is_the_rejected_cimota_walk(self):
+        # prototypes/production.lua at cd7c6f7^ (PR #41), before filename-only layers counted.
+        historical = (
+            'local is_sprite = (value.filename or value.filenames or value.stripes) '
+            'and (value.width or value.size)\n'
+        )
+        with self.assertRaisesRegex(AssertionError, 'cd7c6f7'):
+            reject_width_and_size_sprite_filter('prototypes/production.lua', historical)
+
+    def test_historical_cimota_walk_leaves_filename_only_layers_untinted(self):
+        # tint_visible_sprites from prototypes/production.lua at cd7c6f7^ (PR #41).
+        historical = textwrap.dedent("""\
+            local primitive_tint = { 0.8, 0.45, 1 }
+            local function tint_visible_sprites(value)
+              if type(value) ~= "table" then
+                return
+              end
+              local is_sprite = (value.filename or value.filenames or value.stripes) and (value.width or value.size)
+              if is_sprite then
+                if value.draw_as_shadow or value.draw_as_light or value.draw_as_glow then
+                  return
+                end
+                value.tint = { primitive_tint[1], primitive_tint[2], primitive_tint[3] }
+              end
+              for key, child in pairs(value) do
+                if key ~= "tint" then
+                  tint_visible_sprites(child)
+                end
+              end
+            end
+            local separator = nil
+            """)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'prototypes').mkdir()
+            (root / 'prototypes/production.lua').write_text(historical)
+            with self.assertRaisesRegex(AssertionError, 'cd7c6f7'):
+                run_sprite_walks(root, ('cimota',))
+
+    def test_dimension_check_after_sprite_layer_leaves_layers_untinted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            proto = root / 'prototypes'
+            proto.mkdir()
+            repo = ROUTER.parents[1]
+            shutil.copy(repo / 'prototypes/sprite_layer.lua', proto / 'sprite_layer.lua')
+            production = (repo / 'prototypes/production.lua').read_text().replace(
+                'if sprite_layer(value) then',
+                'if sprite_layer(value) and (value.width or value.size) then',
+                1,
+            )
+            (proto / 'production.lua').write_text(production)
+            with self.assertRaisesRegex(AssertionError, 'cd7c6f7'):
+                run_sprite_walks(root, ('cimota',))
+
+    def test_helper_that_always_requires_dimensions_leaves_layers_untinted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            proto = root / 'prototypes'
+            proto.mkdir()
+            repo = ROUTER.parents[1]
+            module = (repo / 'prototypes/sprite_layer.lua').read_text().replace(
+                'return true', 'return value.width or value.size or false', 1,
+            )
+            (proto / 'sprite_layer.lua').write_text(module)
+            shutil.copy(repo / 'prototypes/production.lua', proto / 'production.lua')
+            with self.assertRaisesRegex(AssertionError, 'cd7c6f7'):
+                run_sprite_walks(root, ('cimota',))
+
+    def test_enemy_walk_without_the_sound_flag_tints_filename_only_sounds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            proto = root / 'prototypes'
+            proto.mkdir()
+            repo = ROUTER.parents[1]
+            shutil.copy(repo / 'prototypes/sprite_layer.lua', proto / 'sprite_layer.lua')
+            enemies = (repo / 'prototypes/enemies.lua').read_text().replace(
+                'sprite_layer(value, true)', 'sprite_layer(value)', 1,
+            )
+            (proto / 'enemies.lua').write_text(enemies)
+            with self.assertRaisesRegex(AssertionError, 'filename-only sound'):
+                run_sprite_walks(root, ('enemies',))
+
+    def test_stomp_descent_into_a_stripe_record_does_not_count_as_tint(self):
+        broken = textwrap.dedent("""\
+            local function half_graphics(value)
+              if type(value) ~= "table" then
+                return
+              end
+              if value.filename or value.filenames or value.stripes then
+                value.scale = (value.scale or 1) * 0.5
+              end
+            end
+            local function sprites(value, edit)
+              if type(value) ~= "table" then
+                return
+              end
+              if value.filename or value.filenames or value.stripes then
+                if not value.draw_as_shadow then
+                  edit(value)
+                end
+              end
+              for _, child in pairs(value) do
+                sprites(child, edit)
+              end
+            end
+            for _, variant in ipairs(variants) do
+            """)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'prototypes').mkdir()
+            (root / 'prototypes/stomp-a-trons.lua').write_text(broken)
+            with self.assertRaisesRegex(AssertionError, 'nested record'):
+                run_sprite_walks(root, ('stomp',))
 
 
 if __name__ == '__main__':

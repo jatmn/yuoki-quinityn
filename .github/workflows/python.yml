@@ -37,6 +37,10 @@ jobs:
             sha256sum --check
           tar -xzf "$RUNNER_TEMP/ruff.tar.gz" -C "$RUNNER_TEMP" --strip-components=1 ruff-x86_64-unknown-linux-gnu/ruff
           git ls-files -z -- '*.py' | xargs -0 -r "$RUNNER_TEMP/ruff" check --no-cache --config .ruff.toml --
+      - name: Install Lua 5.2
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y lua5.2
       - name: Test CI change routing
         run: python3 tools/test_ci_changes.py
       - name: Test Pullfrog owner authorization

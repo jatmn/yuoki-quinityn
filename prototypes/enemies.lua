@@ -1,4 +1,5 @@
 local copy = table.deepcopy
+local sprite_layer = require("prototypes.sprite_layer")
 
 -- Royal violet (#7040B8) anchors the palette; native mask colors retain distinct
 -- shades for each variant. Keep each layer's original brightness and opacity.
@@ -28,10 +29,7 @@ local function tint_visuals(value)
   if type(value) ~= "table" then
     return
   end
-  if
-    ((value.filename or value.filenames or value.stripes) and (value.width or value.size) and not value.draw_as_shadow)
-    or value.type == "create-particle"
-  then
+  if (sprite_layer(value, true) and not value.draw_as_shadow) or value.type == "create-particle" then
     value.tint = violet_tint(value.tint)
   end
   for key, child in pairs(value) do

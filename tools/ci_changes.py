@@ -20,6 +20,10 @@ def classify(paths):
             # These two sentences quote assert len(tips)==N. A docs-only edit
             # must still run the regression that keeps that count identical.
             'docs/guides/progression.md', 'docs/contributing/validation.md',
+            # Graphics walks share prototypes/sprite_layer.lua. Editing a caller
+            # must still run the regression that rejects the #41 width-or-size filter.
+            'prototypes/sprite_layer.lua', 'prototypes/production.lua',
+            'prototypes/enemies.lua', 'prototypes/stomp-a-trons.lua',
         }:
             checks['python'] = True
         if path in {
