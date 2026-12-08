@@ -1036,30 +1036,35 @@ class ReleaseTests(unittest.TestCase):
         (notes / '.gitkeep').write_text('')
         return source
 
+    def versioned_history(self, body, previous_body='  Info:\n    - Previous release.\n'):
+        """Newest section matches the checkout version. The older section is a fixed fixture."""
+        older = SEPARATOR + 'Version: 0.0.1\nDate: 2020-01-15\n' + previous_body
+        current = SEPARATOR + f'Version: {self.version}\n' + body + older
+        return older, current
+
     def test_same_version_refresh_stamps_pending_date_and_folds_fragments(self):
-        older = (self.root / 'changelog.txt').read_text().split(SEPARATOR, 2)[2]
-        current = (SEPARATOR + 'Version: 0.1.4\nDate: 2026-10-09\n  Changes:\n'
-                   '    - Existing note.\n' + SEPARATOR + older)
+        older, current = self.versioned_history(
+            'Date: 2026-10-09\n  Changes:\n    - Existing note.\n')
         (self.root / 'changelog.txt').write_text(current)
         source = self.notes_snapshot(current, '  Changes:\n    - Added from a fragment.\n')
         release_metadata.finalize(self.root, '2026-12-07', source)
         text = (self.root / 'changelog.txt').read_text()
-        pending, marker, kept = text.partition(SEPARATOR + 'Version: 0.1.3\n')
-        self.assertEqual(marker, SEPARATOR + 'Version: 0.1.3\n')
-        self.assertIn('Version: 0.1.4\nDate: 2026-12-07\n', pending)
+        pending, marker, kept = text.partition(SEPARATOR + 'Version: 0.0.1\n')
+        self.assertEqual(marker, SEPARATOR + 'Version: 0.0.1\n')
+        self.assertIn(f'Version: {self.version}\nDate: 2026-12-07\n', pending)
         self.assertNotIn('2026-10-09', pending)
         self.assertIn('    - Existing note.\n', pending)
         self.assertIn('    - Added from a fragment.\n', pending)
         self.assertNotIn('not a player note', pending)
-        self.assertEqual('Version: 0.1.3\n' + kept, older)
+        self.assertEqual('Version: 0.0.1\n' + kept, older.split(SEPARATOR, 1)[1])
         self.assertEqual(json.loads((self.root / 'info.json').read_text())['date'], '2026-12-07')
         release_metadata.finalize(self.root, '2026-12-08', source)
         again = (self.root / 'changelog.txt').read_text()
-        pending, _, kept = again.partition(SEPARATOR + 'Version: 0.1.3\n')
+        pending, _, kept = again.partition(SEPARATOR + 'Version: 0.0.1\n')
         self.assertIn('Date: 2026-12-08\n', pending)
         self.assertNotIn('Date: 2026-12-07', pending)
         self.assertEqual(again.count('Added from a fragment.'), 1)
-        self.assertEqual('Version: 0.1.3\n' + kept, older)
+        self.assertEqual('Version: 0.0.1\n' + kept, older.split(SEPARATOR, 1)[1])
         self.assertEqual(json.loads((self.root / 'info.json').read_text())['date'], '2026-12-08')
 
     def test_local_finalize_leaves_a_published_section_and_its_fragments(self):
@@ -1079,7 +1084,7 @@ class ReleaseTests(unittest.TestCase):
         source = self.notes_snapshot(current, '  Bugfixes:\n    - Added from a fragment.\n')
         release_metadata.finalize(self.root, '2026-12-07', source)
         text = (self.root / 'changelog.txt').read_text()
-        self.assertIn('Version: 0.1.4\nDate: 2026-12-07\n', text)
+        self.assertIn(f'Version: {self.version}\nDate: 2026-12-07\n', text)
         self.assertIn('    - Added from a fragment.\n', text)
         self.assertNotIn('Next release note.', text)
         self.assertTrue(text.endswith(current.split(SEPARATOR, 2)[2]))
@@ -1090,7 +1095,7 @@ class ReleaseTests(unittest.TestCase):
         current = (self.root / 'changelog.txt').read_text()
         source = self.notes_snapshot(current)
         (source / 'info.json').write_text(json.dumps({
-            'name': 'yuoki-quinityn', 'version': '0.1.4', 'title': 'Example', 'author': 'tester',
+            'name': 'yuoki-quinityn', 'version': self.version, 'title': 'Example', 'author': 'tester',
             'date': '2026-12-06',
         }) + '\n')
         release_metadata.finalize(self.root, '2026-12-07', source)
@@ -1099,7 +1104,8 @@ class ReleaseTests(unittest.TestCase):
         info_path = self.root / 'info.json'
         before_info = info_path.read_text()
         (source / 'info.json').write_text(json.dumps({
-            'name': 'yuoki-quinityn', 'version': '0.1.5', 'title': 'Example', 'author': 'tester',
+            'name': 'yuoki-quinityn', 'version': next_patch(self.version), 'title': 'Example',
+            'author': 'tester',
         }) + '\n')
         before = (self.root / 'changelog.txt').read_text()
         with self.assertRaisesRegex(ValueError, 'Newest changelog section must match the release version'):
@@ -1109,10 +1115,9 @@ class ReleaseTests(unittest.TestCase):
         self.assertTrue((source / NOTES / 'fix.txt').is_file())
 
     def test_same_version_refresh_drops_the_no_changes_placeholder(self):
-        older = (SEPARATOR + 'Version: 0.1.3\nDate: 2020-01-15\n  Info:\n'
-                 '    - No player-facing changes.\n')
-        current = (SEPARATOR + 'Version: 0.1.4\nDate: 2026-10-09\n  Info:\n'
-                   '    - No player-facing changes.\n    - Keep this info.\n' + older)
+        older, current = self.versioned_history(
+            'Date: 2026-10-09\n  Info:\n    - No player-facing changes.\n    - Keep this info.\n',
+            previous_body='  Info:\n    - No player-facing changes.\n')
         (self.root / 'changelog.txt').write_text(current)
         source = self.notes_snapshot(current, '  Bugfixes:\n    - Added from a fragment.\n')
         release_metadata.finalize(self.root, '2026-12-07', source)
@@ -1123,8 +1128,9 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn('    - Added from a fragment.\n', pending)
         self.assertTrue(text.endswith(older))
         self.assertEqual(json.loads((self.root / 'info.json').read_text())['date'], '2026-12-07')
-        bare_history = (SEPARATOR + 'Version: 0.1.4\nDate: 2026-10-09\n  Info:\n'
-                        '    - No player-facing changes.\n' + older)
+        _, bare_history = self.versioned_history(
+            'Date: 2026-10-09\n  Info:\n    - No player-facing changes.\n',
+            previous_body='  Info:\n    - No player-facing changes.\n')
         (self.root / 'changelog.txt').write_text(bare_history)
         bare = self.notes_snapshot(bare_history, fragment=None)
         release_metadata.finalize(self.root, '2026-12-08', bare)
@@ -1135,6 +1141,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn('Date: 2026-12-08\n', kept)
 
     def test_explicit_date_overrides_a_prepared_section_without_notes(self):
+        published = (self.root / 'changelog.txt').read_text().split(SEPARATOR, 2)[2]
         release_metadata.finalize(self.root, '2026-11-04')
         kept = (self.root / 'changelog.txt').read_text()
         release_metadata.finalize(self.root)
@@ -1143,16 +1150,16 @@ class ReleaseTests(unittest.TestCase):
         release_metadata.finalize(self.root, '2026-12-01')
         text = (self.root / 'changelog.txt').read_text()
         pending = text.split(SEPARATOR, 2)[1]
-        older = text.split(SEPARATOR, 2)[2]
+        self.assertIn(f'Version: {self.version}\n', pending)
         self.assertIn('Date: 2026-12-01\n', pending)
         self.assertNotIn('Date: 2026-11-04', pending)
-        self.assertIn('Date: 2026-11-02\n', older)
+        self.assertEqual(text.split(SEPARATOR, 2)[2], published)
         self.assertEqual(json.loads((self.root / 'info.json').read_text())['date'], '2026-12-01')
 
     def test_same_version_refresh_keeps_crlf_older_bytes(self):
-        older = (SEPARATOR + 'Version: 0.1.3\nDate: 2016-10-23\n  Info:\n'
+        older = (SEPARATOR + 'Version: 0.0.1\nDate: 2016-10-23\n  Info:\n'
                  '    - still the published sentence\n').replace('\n', '\r\n').encode()
-        current = (SEPARATOR + 'Version: 0.1.4\nDate: 2026-10-09\n  Changes:\n'
+        current = (SEPARATOR + f'Version: {self.version}\nDate: 2026-10-09\n  Changes:\n'
                    '    - Existing note.\n').encode() + older
         (self.root / 'changelog.txt').write_bytes(current)
         source = self.notes_snapshot(current, '  Bugfixes:\n    - Added from a fragment.\n')
@@ -1160,15 +1167,15 @@ class ReleaseTests(unittest.TestCase):
         written = (self.root / 'changelog.txt').read_bytes()
         self.assertTrue(written.endswith(older), written)
         pending = written[:-len(older)]
-        self.assertIn(b'Version: 0.1.4\nDate: 2026-12-07\n', pending)
+        self.assertIn(f'Version: {self.version}\nDate: 2026-12-07\n'.encode(), pending)
         self.assertIn(b'    - Existing note.\n', pending)
         self.assertIn(b'    - Added from a fragment.\n', pending)
         self.assertNotIn(b'2016-10-23', pending)
 
     def test_separator_like_entry_is_not_a_section_boundary(self):
         divider = '    - A divider: ' + ('-' * 99) + '\n'
-        older = SEPARATOR + 'Version: 0.1.3\nDate: 2020-01-15\n  Info:\n    - First release.\n'
-        current = (SEPARATOR + 'Version: 0.1.4\nDate: 2026-10-09\n  Changes:\n'
+        older = SEPARATOR + 'Version: 0.0.1\nDate: 2020-01-15\n  Info:\n    - First release.\n'
+        current = (SEPARATOR + f'Version: {self.version}\nDate: 2026-10-09\n  Changes:\n'
                    + divider + '    - Keep this entry too.\n' + older)
         stamped = release_metadata.stamp_current_section(
             current, '  Bugfixes:\n    - Added from a fragment.\n', '2026-12-07')
@@ -1177,7 +1184,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn('    - Added from a fragment.\n', stamped)
         self.assertTrue(stamped.endswith(older))
         release_metadata.require_stable_dates(
-            {'name': 'yuoki-quinityn', 'version': '0.1.4', 'date': '2026-12-07'}, stamped)
+            {'name': 'yuoki-quinityn', 'version': self.version, 'date': '2026-12-07'}, stamped)
         (self.root / 'changelog.txt').write_text(current)
         source = self.notes_snapshot(current, '  Bugfixes:\n    - Added from a fragment.\n')
         release_metadata.finalize(self.root, '2026-12-07', source)
