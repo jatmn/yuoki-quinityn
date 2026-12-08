@@ -170,6 +170,14 @@ which also run Python validation. When
 updating the chapter count, keep the number between
 `<!-- guide-chapter-count -->` and `<!-- /guide-chapter-count -->` in both
 documents equal to the count asserted in `tests/prototypes.py`.
+Edits to `prototypes/sprite_layer.lua` or its callers
+`prototypes/production.lua`, `prototypes/enemies.lua`, and
+`prototypes/stomp-a-trons.lua` also run that Python job. Graphics walks call
+`sprite_layer(value)`. Requiring `width` or `size` as well leaves filename-only
+layers untinted. Only the enemy walk may call `sprite_layer(value, true)`,
+because it also meets sounds. That Python job installs Lua 5.2 and runs the
+Cimota, stomp, and enemy walks, so a width-or-size check written after
+`sprite_layer(value)` still fails.
 Topic branch pushes do not trigger duplicate runs, and a new update cancels the
 superseded CI run for that PR; each push to `main` has its own concurrency group,
 so a later documentation-only push cannot cancel an earlier push's full Lua checks.
@@ -193,6 +201,7 @@ engine validation remains local. This CI matches the other Yuoki mod repositorie
 | Release configuration/version records or release workflows | Python release tests and package validation; actionlint for workflows |
 | `docs/guides/progression.md`, `docs/contributing/validation.md` | Python validation, including the guide chapter count regression |
 | `docs/test-results.txt`, `docs/README.md` | Python validation that the engine log stays an archived snapshot |
+| `prototypes/sprite_layer.lua`, `prototypes/production.lua`, `prototypes/enemies.lua`, `prototypes/stomp-a-trons.lua` | Lua checks, packaging, and the sprite-layer regression |
 | Other files under `docs/`, `AGENTS.md`, `CONTRIBUTING.md` | Change detection only |
 
 The README, changelog, license files and `graphics/README.md` ship in the addon,

@@ -32,15 +32,70 @@ to the release workflow. See the [official Factorio format](https://lua-api.fact
 
 Development ZIPs combine pending entries by category under the next
 numeric patch in the bundled changelog and set the bundled `info.json` to that
-version. The source note files stay in the repository and outside the ZIP.
+version. That snapshot leaves `date` out of `info.json`, because its new
+changelog section has no date. The previous release's day stays on disk and
+on the published section. The source note files stay in the repository and
+outside the ZIP.
 Stable validation requires all pending files to have been consumed.
 
 After Release Please updates the release branch’s version files, the Release
 workflow assembles main’s notes into `changelog.txt` and removes the consumed
-files from the release PR. The newest section has no date while the PR is open.
-Preparing the next release records the previous release's date in the tracked
-history. If there are no player notes, the new section says “No player-facing
-changes.” CI details stay in the GitHub notes.
+files from the release PR. `tools/release_notes.py` assembles those notes, the
+same way a development package does. A line repeated within one category is a
+duplicate, including a continuation shared by two bullets. Finalize applies
+that check to the generated changelog before it writes `changelog.txt` or
+`info.json` and before it removes the fragment files. A rejection leaves those
+files unchanged. `tools/release_metadata.py` then stamps that refresh’s calendar
+day (`YYYY-MM-DD`) into the newest section and the top-level `date` in
+`info.json`, adding the key when it is missing. When the release version is
+already that newest committed section, a `--notes-from` refresh replaces the
+date in place and folds fragment lines into the section. A source `info.json`
+in that directory, when present, must name the same section. A newer version
+prepends a section. A local run does not fold fragments into the published
+section: those notes belong to the next release, and the version must be newer
+than the changelog. A 99-dash separator counts only at the start of a line, so
+a bullet that contains the same run of dashes stays one entry. The day is today
+in the configured timezone, `America/Los_Angeles` unless
+`tools/release-metadata.json` or `--config` sets another. The workflow calls
+`tools/release_metadata.py --notes-from` and does not pass a date. `--date` is
+an explicit override and must be a real calendar day written `YYYY-MM-DD`. A
+week date such as `2026-W01-1` or a compact day such as `20261207` is rejected
+before either file is written. The same check applies when writing
+`info.json`'s date. A later refresh overwrites that pending day in both files.
+Older released sections keep the dates and line endings they were published
+with, including v0.1.4 at `2026-12-06`. A release without fragments gets a
+“No player-facing changes.” entry. Folding a fragment into that section removes
+that exact placeholder line and keeps every other line. If writing `info.json`
+fails after `changelog.txt` was replaced, the previous changelog bytes are
+restored. A local retry without `--date` copies a prepared `YYYY-MM-DD` into
+`info.json` and does not pick a new day. It checks the changelog grammar before
+it updates `info.json` or removes fragments. `--date` on that same pending section
+replaces the date already written there, only when that version's release tag
+is absent locally and on origin. This repository's tag is `v<version>`. A failed
+origin lookup refuses the restamp. When that section has no copyable day,
+the retry removes a stale `info.json` date and leaves the changelog text as
+written. The workflow always passes `--notes-from`. CI details stay in the
+GitHub notes. `docs/CHANGELOG.md` is still Release Please’s file. Its heading
+date is the day Release Please generates that heading.
+Release Please is configured with top-level `"always-update": true`, so an
+open release PR’s branch is rebuilt from `main` on every push to `main`,
+including a same-day `docs:` or `chore:` merge that adds a changelog fragment
+without changing the generated pull request body. Finalize then runs and
+deletes those fragments on the release branch. `git merge-base --is-ancestor`
+checks that main commit against the release head. Exit status 1 means main is
+not an ancestor of that head, so the run leaves the PR as it is. Any other
+non-zero status is a git failure.
+Fragments and the pending date are stamped on the next refresh that moves the
+release branch onto that main commit. The same comparison runs before Release
+Please updates that branch, before copying notes, and again before pushing.
+If main has moved, Release Please is skipped and the job leaves the release
+branch unchanged. A failed `git ls-remote` fails the job. Copied notes, and
+package note discovery, skip `changelog/unreleased/README.md` and `.gitkeep`.
+
+`tools/release_metadata.py` is the command the other Factorio repos run. Paths
+and the timezone default to this layout and `America/Los_Angeles`. A repo that
+differs puts overrides in `tools/release-metadata.json` (`timezone`, `info`,
+`changelog`, `notes`, `version_file`, `manifest`) or passes `--config`.
 
 Add or correct notes through normal PRs on main. The automation rebuilds the
 release PR from the latest notes. Review both changelogs and wait for `CI result`
@@ -69,13 +124,21 @@ python3 tools/validate_package.py --tag "v$(cat .github/version.txt)"
 
 After the maintainer merges the release PR, the workflow validates the merged
 release commit before Release Please tags it. That commit remains the release
-source when later changes add notes for the next version.
-Publishing checks out that exact tag and fills the newest undated changelog
-section in the build checkout with the UTC merge date of the PR that produced
-the tagged commit. It validates the build and attaches only the addon ZIP and
-SHA256SUMS to GitHub. Both archive name and internal folder derive from the
-packaged info.json. Portal publication uses these same bytes. If the
-Factorio key is absent, GitHub publication succeeds and the job reports that the
+source when later changes add notes for the next version. The player changelog
+date and the `info.json` date are already in that commit.
+
+Publishing checks out that exact tag and packages those committed dates. The
+refresh day is the changelog `Date:` line and the `info.json` `date` inside
+the attached ZIP. Release Please opens the GitHub release from the merged
+pull request. A stable package compares the newest section with either line
+ending. That section needs a `Date:` line. Every `Date:` line in it is checked,
+so a later impossible `YYYY-MM-DD` fails too. A value written as `YYYY-MM-DD`
+must be a real calendar day, so `2026-02-30` fails even when `info.json` has
+no date, and a real day must match `info.json`'s `date`. A legacy date such as
+`06. 12. 2026` is packaged without an `info.json` date. An `info.json` date
+beside that legacy text, or a different `YYYY-MM-DD`, fails the check. This job
+then attaches only the addon ZIP and SHA256SUMS. Both the archive name and the internal folder derive from
+the packaged info.json. Portal publication uses these same bytes. If the Factorio key is absent, GitHub publication succeeds and the job reports that the
 portal is not connected. A normal feature merge does not publish a stable mod.
 
 The release workflow calls publishing directly: a release created using
@@ -140,12 +203,11 @@ lets you publish an existing stable GitHub release after connecting the portal.
 Do not bump the version or move a tag to retry.
 
 The workflow rejects draft/prerelease tags and tags outside main history. It
-rebuilds the tagged source using the same merge date and compares any existing
-GitHub assets byte for byte before proceeding. Older tags with a date already
-in the source keep that date. Different bytes fail instead of replacing the
-asset. On the portal, the same version is accepted as already complete only if
-its ZIP hash matches; a conflict fails. Publishing an older missing version
-after a newer portal version also fails. Listing requests bypass the CDN cache
+rebuilds the tagged source with the date committed on that tag and compares any
+existing GitHub assets byte for byte before proceeding. Different bytes fail
+instead of replacing the asset. On the portal, the same version is accepted as
+already complete only if its ZIP hash matches; a conflict fails. Publishing an
+older missing version after a newer portal version also fails. Listing requests bypass the CDN cache
 so verification can see an accepted upload as soon as the portal lists it.
 
 ## Validation limits

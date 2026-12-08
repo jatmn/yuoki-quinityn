@@ -1,14 +1,8 @@
 #!/usr/bin/env python3
 """Assemble per-PR player notes for development packages and stable releases."""
-import argparse
-from datetime import date
-import json
-import os
 from pathlib import Path
 import re
-import subprocess
 
-ROOT = Path(__file__).resolve().parents[1]
 SEPARATOR = '-' * 99 + '\n'
 NOTES = Path('changelog/unreleased')
 CATEGORIES = (
@@ -18,25 +12,29 @@ CATEGORIES = (
 )
 
 
-def released_history(root):
-    history = (root / 'changelog.txt').read_text(encoding='utf-8')
+def released_history(root, changelog='changelog.txt'):
+    history = (root / changelog).read_text(encoding='utf-8')
     if history.startswith(SEPARATOR + 'Version: Unreleased\n'):
         raise ValueError('Move Unreleased notes to changelog/unreleased/<name>.txt')
     return history
 
 
-def note_files(root):
-    directory = root / NOTES
+def note_files(root, notes=None):
+    directory = root / (NOTES if notes is None else notes)
     if directory.parent.is_symlink() or directory.is_symlink():
         raise ValueError(f'{NOTES} must be a directory of regular files')
     if not directory.exists():
         return []
     if not directory.is_dir():
         raise ValueError(f'{NOTES} must be a directory')
-    files = sorted(directory.iterdir())
-    for path in files:
+    files = []
+    for path in sorted(directory.iterdir()):
+        # Placeholders keep the empty folder in git. They are not player notes.
+        if path.name in {'README.md', '.gitkeep'}:
+            continue
         if path.is_symlink() or not path.is_file() or path.suffix != '.txt':
             raise ValueError(f'{path}: expected a regular .txt file in {NOTES}')
+        files.append(path)
     return files
 
 
@@ -83,63 +81,84 @@ def render(history, version, notes, *, development=True):
     return header + notes + history
 
 
-def with_merge_date(history, commit=None):
-    """Date the latest undated section from the release PR that produced it."""
-    version_line, body = history.removeprefix(SEPARATOR).split('\n', 1)
-    if body.startswith('Date: '):
-        return history
-    version = version_line.removeprefix('Version: ')
-    repo = os.environ['GITHUB_REPOSITORY']
-    if commit is None:
-        commit = subprocess.check_output([
-            'gh', 'api', f'repos/{repo}/commits/refs/tags/v{version}', '--jq', '.sha',
-        ], text=True).strip()
-    merged = subprocess.check_output([
-        'gh', 'api', f'repos/{repo}/commits/{commit}/pulls', '--paginate', '--jq',
-        '.[] | select(.base.ref == "main" and .head.ref == "release-please--branches--main"'
-        ' and .head.repo.full_name == .base.repo.full_name and .merged_at != null)'
-        ' | [.merge_commit_sha, .merged_at] | @tsv',
-    ], text=True)
-    dates = [row.split('\t', 1)[1] for row in merged.splitlines() if row.startswith(commit + '\t')]
-    if len(dates) != 1:
-        raise ValueError(f'Could not identify the merged release PR for v{version} ({commit})')
-    day = date.fromisoformat(dates[0][:10]).isoformat()
-    return SEPARATOR + version_line + f'\nDate: {day}\n' + body
+# Shared with tools/release_metadata.py. Keep these aligned with Yuoki Engines'
+# tools/changelog.py so the release script can stay the same command.
+MAX_VERSION_COMPONENT = 65535
 
 
-def finalize(root, notes_from=None):
-    # Share the archive's grammar without a module import cycle.
-    from validate_package import validate_changelog
-
-    version = json.loads((root / 'info.json').read_text())['version']
-    path = root / 'changelog.txt'
-    current = released_history(root)
-    pending = note_files(root)
-    header = SEPARATOR + f'Version: {version}\n'
-    if notes_from is None and not pending and current.startswith(header):
-        validate_changelog(current, version)
-        return
-    history = current if notes_from is None else released_history(notes_from)
-    notes = collect_notes(pending if notes_from is None else note_files(notes_from))
-    result = render(with_merge_date(history), version, notes, development=False)
-    validate_changelog(result, version)
-    path.write_text(result, encoding='utf-8')
-    for fragment in pending:
-        fragment.unlink()
+def version_parts(version):
+    if not isinstance(version, str) or not re.fullmatch(r'(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){2}', version):
+        raise ValueError('Expected a three-component numeric version within Factorio limits')
+    parts = tuple(int(part) for part in version.split('.'))
+    if max(parts) > MAX_VERSION_COMPONENT or parts == (0, 0, 0):
+        raise ValueError('Version is outside Factorio limits')
+    return parts
 
 
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument('--notes-from', type=Path, help='Trusted main checkout snapshot with history and note files')
-    mode.add_argument('--stamp-merge-date', type=Path, metavar='CHANGELOG',
-                      help='Fill the latest undated section from the tagged release PR merge')
-    args = parser.parse_args()
-    if args.stamp_merge_date is None:
-        finalize(ROOT, args.notes_from)
-    else:
-        history = args.stamp_merge_date.read_text(encoding='utf-8')
-        commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
-        dated = with_merge_date(history, commit)
-        if dated != history:
-            args.stamp_merge_date.write_text(dated, encoding='utf-8')
+def entries(text, label):
+    """Yield the category and original lines of each entry in a fragment."""
+    category = None
+    lines = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line:
+            continue
+        if line != line.rstrip() or '\t' in line:
+            raise ValueError(f'{label}:{number}: tabs or trailing whitespace')
+        if re.fullmatch(r'  \S.*:', line):
+            if category and not lines:
+                raise ValueError(f'{label}:{number}: empty category {category}')
+            if lines:
+                yield category, lines
+            category, lines = line[2:-1], []
+        elif category and re.match(r'    - \S', line):
+            if lines:
+                yield category, lines
+            lines = [line]
+        elif lines and re.match(r'      \S', line):
+            lines.append(line)
+        else:
+            raise ValueError(f'{label}:{number}: expected a Factorio category or entry')
+    if category and not lines:
+        raise ValueError(f'{label}: empty category {category}')
+    if not lines:
+        raise ValueError(f'{label}: expected a nonempty changelog entry')
+    yield category, lines
+
+
+def collect(files, snapshot=False):
+    grouped = {}
+    origins = {}
+    for path in files:
+        text = path.read_text(encoding='utf-8')
+        if not text.endswith('\n'):
+            raise ValueError(f'{path.name}: expected a final newline')
+        for category, lines in entries(text, path.name):
+            # One logical entry is the bullet plus its continuation lines. Two
+            # entries may share a wrapped continuation without being duplicates.
+            key = (category, tuple(lines))
+            if key in origins:
+                label = lines[0][6:] if lines and lines[0].startswith('    - ') else lines[0]
+                raise ValueError(
+                    f'Duplicate changelog line in {category}: {label} '
+                    f'({origins[key]} and {path.name})'
+                )
+            origins[key] = path.name
+            grouped.setdefault(category, []).extend(lines)
+    if grouped and snapshot and ('Info', ('    - Development snapshot.',)) not in origins:
+        grouped.setdefault('Info', []).insert(0, '    - Development snapshot.')
+    categories = [name for name in CATEGORIES if name in grouped]
+    categories.extend(sorted(grouped.keys() - CATEGORIES))
+    return ''.join(f'  {name}:\n' + '\n'.join(grouped[name]) + '\n' for name in categories)
+
+
+def validate_latest_section(text, expected):
+    text = text.replace('\r\n', '\n')
+    if not text.startswith(SEPARATOR):
+        raise ValueError('Changelog must begin with the Factorio 99-dash separator')
+    lines = re.split(r'^-{99}\n', text[len(SEPARATOR):], maxsplit=1, flags=re.MULTILINE)[0].splitlines()
+    if not lines or lines[0] != f'Version: {expected}':
+        raise ValueError('Newest changelog section must match the release version')
+    if any(line.startswith('Version:') for line in lines[1:]):
+        raise ValueError('Newest changelog section contains another Version header; check separators')
+    if not any(line.startswith('    - ') and line[6:].strip() for line in lines[1:]):
+        raise ValueError('Newest changelog section must contain entries')
