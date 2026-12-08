@@ -35,8 +35,6 @@ jobs:
           git checkout --detach "refs/tags/$TAG"
       - name: Build and validate the tagged addon
         run: |
-          git show "$GITHUB_SHA:tools/release_notes.py" > "$RUNNER_TEMP/release_notes.py"
-          python3 "$RUNNER_TEMP/release_notes.py" --stamp-merge-date changelog.txt
           python3 tools/package.py
           python3 tools/validate_package.py --tag "$TAG"
       - name: Attach identical assets, including on retries

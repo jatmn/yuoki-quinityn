@@ -1,6 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
   "bootstrap-sha": "709646dbebdb6ff85a4de36929e5844d45d97eae",
+  "always-update": true,
   "packages": {
     ".": {
       "release-type": "simple",
@@ -23,7 +24,7 @@
         {"type": "chore", "section": "Maintenance", "hidden": false},
         {"type": "revert", "section": "Reverts", "hidden": false}
       ],
-      "pull-request-footer": "Review both changelogs and wait for CI on the finalized head before merging. The Release workflow assembles changelog/unreleased/*.txt in changelog.txt. The stable ZIP gets the UTC merge date after this PR merges. Make note corrections through normal PRs. See docs/maintainers/releases.md."
+      "pull-request-footer": "Review both changelogs and wait for CI on the finalized head before merging. The Release workflow assembles changelog/unreleased/*.txt in changelog.txt and stamps the Pacific refresh day on the newest section and in info.json. A later refresh overwrites that day. Make note corrections through normal PRs. See docs/maintainers/releases.md."
     }
   }
 }

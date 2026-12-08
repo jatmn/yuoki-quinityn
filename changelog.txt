@@ -1,6 +1,6 @@
 ---------------------------------------------------------------------------------------------------
 Version: 0.1.4
-Date: 2026-11-08
+Date: 2026-12-06
   Bugfixes:
     - Allow productivity and quality modules when crafting Durotal low density structures.
     - Allow productivity and quality modules when crafting Yuoki processing units.
