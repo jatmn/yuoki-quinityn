@@ -68,8 +68,11 @@ with, including v0.1.4 at `2026-12-06`. A release without fragments gets a
 that exact placeholder line and keeps every other line. If writing `info.json`
 fails after `changelog.txt` was replaced, the previous changelog bytes are
 restored. A local retry without `--date` copies a prepared `YYYY-MM-DD` into
-`info.json` and does not pick a new day. `--date` on that same pending section
-replaces the date already written there. When that section has no copyable day,
+`info.json` and does not pick a new day. It checks the changelog grammar before
+it updates `info.json` or removes fragments. `--date` on that same pending section
+replaces the date already written there, only when that version's release tag
+is absent locally and on origin. This repository's tag is `v<version>`. A failed
+origin lookup refuses the restamp. When that section has no copyable day,
 the retry removes a stale `info.json` date and leaves the changelog text as
 written. The workflow always passes `--notes-from`. CI details stay in the
 GitHub notes. `docs/CHANGELOG.md` is still Release Please’s file. Its heading
@@ -83,7 +86,12 @@ checks that main commit against the release head. Exit status 1 means main is
 not an ancestor of that head, so the run leaves the PR as it is. Any other
 non-zero status is a git failure.
 Fragments and the pending date are stamped on the next refresh that moves the
-release branch onto that main commit.
+release branch onto that main commit. Before copying notes, and again before
+pushing, the workflow compares origin's `main` tip with this run. If main has
+moved, the job exits without changing the release branch. A failed
+`git ls-remote` fails the job. Copied notes skip `changelog/unreleased/README.md`
+and `.gitkeep`.
+
 `tools/release_metadata.py` is the command the other Factorio repos run. Paths
 and the timezone default to this layout and `America/Los_Angeles`. A repo that
 differs puts overrides in `tools/release-metadata.json` (`timezone`, `info`,
@@ -123,7 +131,8 @@ Publishing checks out that exact tag and packages those committed dates. The
 refresh day is the changelog `Date:` line and the `info.json` `date` inside
 the attached ZIP. Release Please opens the GitHub release from the merged
 pull request. A stable package compares the newest section with either line
-ending. That section needs a `Date:` line. A value written as `YYYY-MM-DD`
+ending. That section needs a `Date:` line. Every `Date:` line in it is checked,
+so a later impossible `YYYY-MM-DD` fails too. A value written as `YYYY-MM-DD`
 must be a real calendar day, so `2026-02-30` fails even when `info.json` has
 no date, and a real day must match `info.json`'s `date`. A legacy date such as
 `06. 12. 2026` is packaged without an `info.json` date. An `info.json` date
