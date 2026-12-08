@@ -1,0 +1,3 @@
+  Changes:
+    - Harden local release-date restamps and changelog validation in the release-metadata tooling, matching the shared Engines backlog fixes.
+    - Skip superseded release workflow runs before packaging and Release Please when main has moved on.
