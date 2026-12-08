@@ -164,8 +164,9 @@ CI runs on pull requests and pushes to `main`. One small `changes` job reads the
 complete Git diff, then invokes only the affected reusable validation workflows.
 This avoids GitHub's capped file list for event-level path filters. Unrelated
 validation jobs do not start runners. Documentation PRs pay only for change
-detection, except edits to `docs/guides/progression.md` or
-`docs/contributing/validation.md`, which also run Python validation. When
+detection, except edits to `docs/guides/progression.md`,
+`docs/contributing/validation.md`, `docs/test-results.txt`, or `docs/README.md`,
+which also run Python validation. When
 updating the chapter count, keep the number between
 `<!-- guide-chapter-count -->` and `<!-- /guide-chapter-count -->` in both
 documents equal to the count asserted in `tests/prototypes.py`.
@@ -199,6 +200,7 @@ engine validation remains local. This CI matches the other Yuoki mod repositorie
 | Dispatcher (`ci.yml`) or `tools/ci_changes.py` | All four validation workflows |
 | Release configuration/version records or release workflows | Python release tests and package validation; actionlint for workflows |
 | `docs/guides/progression.md`, `docs/contributing/validation.md` | Python validation, including the guide chapter count regression |
+| `docs/test-results.txt`, `docs/README.md` | Python validation that the engine log stays an archived snapshot |
 | `prototypes/sprite_layer.lua`, `prototypes/production.lua`, `prototypes/enemies.lua`, `prototypes/stomp-a-trons.lua` | Lua checks, packaging, and the sprite-layer regression |
 | Other files under `docs/`, `AGENTS.md`, `CONTRIBUTING.md` | Change detection only |
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Regressions for CI routing, Lua selection, guide chapters and sprite layers.
 
-No game or dependency mods are loaded. docs/test-results.txt is a dated run
-log, not the live chapter count, so it is not one of the sources below.
+No game or dependency mods are loaded. docs/test-results.txt is the archived
+2026-10-07 log, not a live chapter count, so the count check below does not read it.
 """
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import os
 import re
 import shutil
@@ -221,6 +221,8 @@ class RoutingTests(unittest.TestCase):
             (['docs/development.md', 'AGENTS.md', 'CONTRIBUTING.md'], set()),
             (['docs/guides/progression.md'], {'python'}),
             (['docs/contributing/validation.md'], {'python'}),
+            (['docs/test-results.txt'], {'python'}),
+            (['docs/README.md'], {'python'}),
             (['prototypes/sprite_layer.lua'], {'lua', 'python', 'package'}),
             (['prototypes/production.lua'], {'lua', 'python', 'package'}),
             (['prototypes/enemies.lua'], {'lua', 'python', 'package'}),
@@ -321,6 +323,195 @@ class GuideChapterCountTests(unittest.TestCase):
                         with self.assertRaisesRegex(AssertionError, error):
                             guide_chapter_counts(copy)
                 doc.write_text(original)
+
+
+ARCHIVE_BANNER = 'Archived snapshot, not the current validation run.\n'
+ARCHIVE_LOG = 'docs/test-results.txt'
+ARCHIVE_DOC_MAX_BYTES = 2_000_000
+MARKDOWN_LINK = re.compile(
+    r'\[[^\]]*\]\(\s*(<[^<>\s]+>|[^)\s]+)(?:\s+(?:"[^"]*"|\'[^\']*\'|\([^)]*\)))?\s*\)'
+)
+FENCED_CODE_BLOCK = re.compile(r'^(?:```|~~~).*$[\s\S]*?^(?:```|~~~)\s*$', re.MULTILINE)
+INLINE_CODE = re.compile(r'`[^`\n]+`')
+HTML_COMMENT = re.compile(r'<!--[\s\S]*?-->')
+
+
+def non_rendered_spans(text):
+    spans = []
+    for pattern in (FENCED_CODE_BLOCK, INLINE_CODE, HTML_COMMENT):
+        spans.extend(match.span() for match in pattern.finditer(text))
+    return spans
+
+
+def overlaps(span, spans):
+    start, end = span
+    return any(start < masked_end and end > masked_start for masked_start, masked_end in spans)
+
+
+def resolve_doc_link(doc, target):
+    if target.startswith('<') and target.endswith('>'):
+        target = target[1:-1]
+    target = target.split('#', 1)[0].split('?', 1)[0]
+    if not target or '://' in target or target.startswith('mailto:') or target.startswith('//'):
+        return None
+    combined = PurePosixPath(target) if target.startswith('/') else PurePosixPath(doc).parent / target
+    parts = []
+    for part in combined.parts:
+        if part == '..':
+            if not parts:
+                return None
+            parts.pop()
+        elif part != '.':
+            parts.append(part)
+    return '/'.join(parts).lstrip('/')
+
+
+def archive_doc_links(doc, text):
+    links = []
+    for paragraph in re.split(r'\n[ \t]*\n', text):
+        masked = non_rendered_spans(paragraph)
+        for match in MARKDOWN_LINK.finditer(paragraph):
+            if overlaps(match.span(), masked):
+                continue
+            if match.start() > 0 and paragraph[match.start() - 1] == '!':
+                continue
+            links.append(resolve_doc_link(doc, match.group(1)))
+    return links
+
+
+def read_archive_doc(root, path):
+    doc = root / path
+    if doc.is_symlink():
+        raise AssertionError(f'{path} must be a regular file, not a symlink')
+    data = doc.read_bytes()
+    if len(data) > ARCHIVE_DOC_MAX_BYTES:
+        raise AssertionError(f'{path} exceeds {ARCHIVE_DOC_MAX_BYTES} bytes')
+    text = data.decode()
+    return text.replace('\r\n', '\n').replace('\r', '\n')
+
+
+def require_archive_link(doc, text):
+    # Match inside each paragraph. A "[" above a blank line must not swallow the link below it.
+    links = archive_doc_links(doc, text)
+    if ARCHIVE_LOG not in links:
+        raise AssertionError(
+            f'{doc} must contain a complete inline link to {ARCHIVE_LOG}, including the closing parenthesis. '
+            'A destination without ")" stays plain text. '
+            'That file is the 2026-10-07 log, hand-edited through #49. '
+            'At bd2434a (#60) it still said 125 guide chapters while tests/prototypes.py asserted 140. '
+            'Point the link at the archived log and run tools/test.py for a current result.'
+        )
+
+
+def check_archived_test_log(log, readme, validation):
+    if not log.startswith(ARCHIVE_BANNER):
+        raise AssertionError(
+            'docs/test-results.txt must start with "Archived snapshot, not the current validation run." '
+            'It is the 2026-10-07 log, hand-edited through #49. Later PRs, including #60, left it saying '
+            '125 guide chapters while tests/prototypes.py moved on. Do not present it as the live result; '
+            'run tools/test.py.'
+        )
+    require_archive_link('docs/README.md', readme)
+    require_archive_link('docs/contributing/validation.md', validation)
+
+
+def archived_test_log(root):
+    check_archived_test_log(
+        read_archive_doc(root, 'docs/test-results.txt'),
+        read_archive_doc(root, 'docs/README.md'),
+        read_archive_doc(root, 'docs/contributing/validation.md'),
+    )
+
+
+class ArchivedTestLogTests(unittest.TestCase):
+    def test_engine_log_stays_an_archived_snapshot(self):
+        archived_test_log(ROUTER.parents[1])
+
+    def test_current_run_instructions_can_name_tools_test(self):
+        readme = 'To record the current run, use `tools/test.py`.\n[Engine log](test-results.txt)\n'
+        validation = (
+            'To record the current run, use `tools/test.py`.\n'
+            '[Engine log](../test-results.txt)\n'
+        )
+        check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+
+    def test_archive_link_must_resolve_to_the_log(self):
+        readme = '[Archived engine-test log](not-the-log.txt)\n'
+        validation = '[Archived engine-test log](../test-results.txt)\n'
+        with self.assertRaisesRegex(AssertionError, 'docs/test-results.txt'):
+            check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = '[Engine log](test-results.txt)\n'
+        validation = 'Archived engine-test log\n'
+        with self.assertRaisesRegex(AssertionError, 'docs/test-results.txt'):
+            check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = '[Engine log](test-results.txt\n'
+        validation = '[Engine log](../test-results.txt)\n'
+        with self.assertRaisesRegex(AssertionError, 'closing parenthesis'):
+            check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = '[Engine log](test-results.txt\n\n)\n'
+        with self.assertRaisesRegex(AssertionError, 'closing parenthesis'):
+            check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = '[Engine log](test-results.txt "October\n\n2026")\n'
+        with self.assertRaisesRegex(AssertionError, 'closing parenthesis'):
+            check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = '[Engine log](test-results.txt "October 2026 snapshot")\n'
+        validation = '[Engine log]( ../test-results.txt )\n'
+        check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = 'See the [bracket.\n\n[Engine log](test-results.txt)\n'
+        validation = '[Engine log](../test-results.txt)\n'
+        check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = '[Engine log](test-results.txt?plain=1)\n'
+        validation = '[Engine log](../test-results.txt)\n'
+        check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = '[Engine log](//example.com/docs/test-results.txt)\n'
+        validation = '[Engine log](../test-results.txt)\n'
+        with self.assertRaisesRegex(AssertionError, 'docs/test-results.txt'):
+            check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = '[Engine log](../../../../docs/test-results.txt)\n'
+        with self.assertRaisesRegex(AssertionError, 'docs/test-results.txt'):
+            check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = '```\n[Engine log](test-results.txt)\n```\n'
+        validation = '[Engine log](../test-results.txt)\n'
+        with self.assertRaisesRegex(AssertionError, 'docs/test-results.txt'):
+            check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = 'Use `test-results.txt` and [Engine log](test-results.txt)\n'
+        validation = 'See `../test-results.txt` in [Engine log](../test-results.txt)\n'
+        check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+
+    def test_dropping_the_archive_banner_fails(self):
+        # The file's original first line, still present at bd2434a (#60).
+        historical = 'Quinityn 0.1.0 development; Factorio 2.1.21 + Space Age\n'
+        readme = '[Engine log](test-results.txt)\n'
+        validation = '[Engine log](../test-results.txt)\n'
+        with self.assertRaisesRegex(AssertionError, 'Archived snapshot'):
+            check_archived_test_log(historical, readme, validation)
+
+    def test_crlf_archive_docs_normalize_like_read_text(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            docs = root / 'docs'
+            (docs / 'contributing').mkdir(parents=True)
+            banner_line = ARCHIVE_BANNER.rstrip('\n')
+            (docs / 'test-results.txt').write_bytes(f'{banner_line}\r\nFactorio 2.1.21\r\n'.encode())
+            (docs / 'README.md').write_bytes(
+                b'To record the current run, use `tools/test.py`.\r\n[Engine log](test-results.txt)\r\n'
+            )
+            (docs / 'contributing/validation.md').write_bytes(
+                b'[Archived engine-test log](../test-results.txt)\r\n'
+            )
+            archived_test_log(root)
+
+    def test_html_comment_between_label_and_destination_is_not_a_link(self):
+        readme = '[Engine log]<!-- archive -->(test-results.txt)\n'
+        validation = '[Engine log](../test-results.txt)\n'
+        with self.assertRaisesRegex(AssertionError, 'docs/test-results.txt'):
+            check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+
+    def test_html_comment_inside_destination_cannot_supply_link_title(self):
+        readme = '[Engine log](test-results.txt<!-- archive -->"October 2026 snapshot")\n'
+        validation = '[Engine log](../test-results.txt)\n'
+        with self.assertRaisesRegex(AssertionError, 'docs/test-results.txt'):
+            check_archived_test_log(ARCHIVE_BANNER, readme, validation)
 
 
 # The #41 graphics walk treated a layer as a sprite only when it also had width

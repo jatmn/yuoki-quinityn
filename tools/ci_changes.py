@@ -20,6 +20,9 @@ def classify(paths):
             # These two sentences quote assert len(tips)==N. A docs-only edit
             # must still run the regression that keeps that count identical.
             'docs/guides/progression.md', 'docs/contributing/validation.md',
+            # The engine log is an archived snapshot. A docs-only edit must still
+            # fail if a page calls that file the current run.
+            'docs/test-results.txt', 'docs/README.md',
             # Graphics walks share prototypes/sprite_layer.lua. Editing a caller
             # must still run the regression that rejects the #41 width-or-size filter.
             'prototypes/sprite_layer.lua', 'prototypes/production.lua',
