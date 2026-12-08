@@ -111,9 +111,26 @@ jobs:
             sleep 5
           done
           current_main="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
-          if [ "$current_main" != "$MAIN_SHA" ] || ! git merge-base --is-ancestor "$MAIN_SHA" "$head"; then
+          if [ "$current_main" != "$MAIN_SHA" ]; then
             echo '::error::Current main must match the validated release base. Retry the workflow from current main.'
             exit 1
+          fi
+          # always-update makes Release Please rebuild this branch from main on
+          # every push, including a docs/chore commit whose generated notes do not
+          # change. Exit status 1 means this head is not an ancestor of that
+          # commit: do not fail. The next refresh that moves the release branch
+          # onto this main commit stamps the pending date and folds fragments.
+          # Any other status is a git error, not a stale branch.
+          if git merge-base --is-ancestor "$MAIN_SHA" "$head"; then
+            :
+          else
+            status=$?
+            if [ "$status" -ne 1 ]; then
+              echo "::error::Could not compare release head $head with main commit $MAIN_SHA (git merge-base exited $status)."
+              exit 1
+            fi
+            echo "::notice::Release PR is not based on this main commit. Fragments and the pending date are applied on the next Release Please refresh of that branch."
+            exit 0
           fi
           # The bot branch may update release metadata and remove consumed notes.
           # All other files must match the trusted main revision before checkout.
@@ -142,7 +159,9 @@ jobs:
           # Last refresh wins. finalize writes today in the configured timezone
           # (America/Los_Angeles unless tools/release-metadata.json overrides it)
           # into the newest changelog section and info.json. --date can override
-          # that day; this job does not pass one. Older sections stay as recorded.
+          # that day; this job does not pass one. When that version is already the
+          # newest committed section, the date is replaced in place and fragments
+          # are folded into it. Older sections stay as recorded.
           python3 tools/release_metadata.py --notes-from "$notes"
           python3 tools/package.py
           python3 tools/validate_package.py --tag "v$(cat .github/version.txt)"
