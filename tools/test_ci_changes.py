@@ -416,6 +416,7 @@ def sprite_walk_program(root, parts):
     checks = []
     if 'cimota' in parts:
         checks.append(textwrap.dedent(f"""\
+            local expected_cimota = {{ 0.8, 0.45, 1 }}
             local function same_tint(got, want, label)
               if type(got) ~= "table" then
                 error(label .. " {UNTINTED}", 0)
@@ -428,14 +429,14 @@ def sprite_walk_program(root, parts):
             end
             local function expect_cimota(layer, label)
               tint_visible_sprites(layer)
-              same_tint(layer.tint, primitive_tint, label)
+              same_tint(layer.tint, expected_cimota, label)
             end
             expect_cimota({{ filename = "visible-only.png" }}, "Cimota filename layer")
             expect_cimota({{ filenames = {{ "sheet.png" }} }}, "Cimota filenames layer")
             expect_cimota({{ stripes = {{ {{ filename = "stripe.png", width_in_frames = 1, height_in_frames = 1 }} }} }}, "Cimota stripes layer")
             local nested = {{ layers = {{ {{ filename = "nested.png" }} }} }}
             tint_visible_sprites(nested)
-            same_tint(nested.layers[1].tint, primitive_tint, "nested Cimota filename layer")
+            same_tint(nested.layers[1].tint, expected_cimota, "nested Cimota filename layer")
             local shadow = {{ filename = "shadow.png", draw_as_shadow = true }}
             tint_visible_sprites(shadow)
             if shadow.tint ~= nil then
@@ -451,13 +452,14 @@ def sprite_walk_program(root, parts):
                 .. "sprite_layer(value, true) because that walk meets sounds, which also have a filename "
                 .. "(#41, cd7c6f7).", 0)
             end
-            local royal = violet_tint()
+            -- royal_violet + violet_tint() on a white source (prototypes/enemies.lua)
+            local expected_violet = { 112 / 184, 64 / 184, 1 }
             local function expect_violet(got, label)
               if type(got) ~= "table" then
                 error(label, 0)
               end
               for i = 1, 3 do
-                if math.abs((got[i] or 0) - royal[i]) > 1e-6 then
+                if math.abs((got[i] or 0) - expected_violet[i]) > 1e-6 then
                   error(label .. " used the wrong violet tint (#41, cd7c6f7).", 0)
                 end
               end
