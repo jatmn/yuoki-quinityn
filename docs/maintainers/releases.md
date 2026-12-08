@@ -41,9 +41,11 @@ Stable validation requires all pending files to have been consumed.
 After Release Please updates the release branch’s version files, the Release
 workflow assembles main’s notes into `changelog.txt` and removes the consumed
 files from the release PR. `tools/release_notes.py` assembles those notes, the
-same way a development package does. Two bullets are duplicates only when the
-whole entry matches, including its continuation lines; two entries may share a
-wrapped line. `tools/release_metadata.py` then stamps that refresh’s calendar
+same way a development package does. A line repeated within one category is a
+duplicate, including a continuation shared by two bullets. Finalize applies
+that check to the generated changelog before it writes `changelog.txt` or
+`info.json` and before it removes the fragment files. A rejection leaves those
+files unchanged. `tools/release_metadata.py` then stamps that refresh’s calendar
 day (`YYYY-MM-DD`) into the newest section and the top-level `date` in
 `info.json`, adding the key when it is missing. When the release version is
 already that newest committed section, a `--notes-from` refresh replaces the
@@ -121,11 +123,11 @@ Publishing checks out that exact tag and packages those committed dates. The
 refresh day is the changelog `Date:` line and the `info.json` `date` inside
 the attached ZIP. Release Please opens the GitHub release from the merged
 pull request. A stable package compares the newest section with either line
-ending and requires `info.json`'s `date` to match a real `YYYY-MM-DD` there.
-Other date text Factorio accepts, including a legacy date such as
-`06. 12. 2026` or a non-canonical day such as `2026-02-30`, stays in the
-changelog and is packaged without an `info.json` date. An `info.json` date
-beside that other text, or a different `YYYY-MM-DD`, fails the check. This job
+ending. That section needs a `Date:` line. A value written as `YYYY-MM-DD`
+must be a real calendar day, so `2026-02-30` fails even when `info.json` has
+no date, and a real day must match `info.json`'s `date`. A legacy date such as
+`06. 12. 2026` is packaged without an `info.json` date. An `info.json` date
+beside that legacy text, or a different `YYYY-MM-DD`, fails the check. This job
 then attaches only the addon ZIP and SHA256SUMS. Both the archive name and the internal folder derive from
 the packaged info.json. Portal publication uses these same bytes. If the Factorio key is absent, GitHub publication succeeds and the job reports that the
 portal is not connected. A normal feature merge does not publish a stable mod.

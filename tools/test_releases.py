@@ -952,14 +952,21 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(list(self.root.glob('.info.json.*')), [])
 
     def test_stable_publish_rejects_an_undated_newest_section(self):
-        """An undated newest section cannot keep an info.json date."""
+        """An undated newest section cannot be published."""
         changelog = self.root / 'changelog.txt'
+        info_path = self.root / 'info.json'
         lines = changelog.read_text().splitlines(keepends=True)
         self.assertTrue(lines[2].startswith('Date: '))
         del lines[2]
         changelog.write_text(''.join(lines))
         self.build()
-        with self.assertRaisesRegex(ValueError, 'does not match'):
+        with self.assertRaisesRegex(ValueError, 'no date'):
+            validate_package.validate(self.out, tag=self.tag)
+        info = json.loads(info_path.read_text())
+        info.pop('date', None)
+        info_path.write_text(json.dumps(info, indent=2) + '\n')
+        self.build()
+        with self.assertRaisesRegex(ValueError, 'no date'):
             validate_package.validate(self.out, tag=self.tag)
 
     def test_stable_package_requires_info_json_date_to_match_the_newest_section(self):
@@ -997,7 +1004,7 @@ class ReleaseTests(unittest.TestCase):
             validate_package.validate(self.out, tag=self.tag)
 
     def test_stable_publish_rejects_an_impossible_calendar_day(self):
-        """Non-canonical changelog text is packaged only when info.json has no date."""
+        """A YYYY-MM-DD that is not a calendar day cannot be published."""
         changelog = self.root / 'changelog.txt'
         info_path = self.root / 'info.json'
         lines = changelog.read_text().splitlines(keepends=True)
@@ -1008,11 +1015,12 @@ class ReleaseTests(unittest.TestCase):
         info.pop('date', None)
         info_path.write_text(json.dumps(info, indent=2) + '\n')
         self.build()
-        validate_package.validate(self.out, tag=self.tag)
+        with self.assertRaisesRegex(ValueError, 'calendar day'):
+            validate_package.validate(self.out, tag=self.tag)
         info['date'] = '2026-02-30'
         info_path.write_text(json.dumps(info, indent=2) + '\n')
         self.build()
-        with self.assertRaisesRegex(ValueError, 'does not match'):
+        with self.assertRaisesRegex(ValueError, 'calendar day'):
             validate_package.validate(self.out, tag=self.tag)
         lines[2] = 'Date: 06. 12. 2026\n'
         changelog.write_text(''.join(lines))
@@ -1139,6 +1147,43 @@ class ReleaseTests(unittest.TestCase):
         self.assertTrue(kept.endswith(older))
         self.assertNotIn('Bugfixes:', kept)
         self.assertIn('Date: 2026-12-08\n', kept)
+
+    def test_shared_continuation_is_rejected_before_notes_are_removed(self):
+        shared = '      in the same building.\n'
+        published = (self.root / 'changelog.txt').read_text()
+        before_info = (self.root / 'info.json').read_text()
+
+        def write_pair(directory, history):
+            notes = directory / NOTES
+            notes.mkdir(parents=True, exist_ok=True)
+            (directory / 'changelog.txt').write_text(history)
+            (notes / 'one.txt').write_text('  Changes:\n    - First recipe.\n' + shared)
+            (notes / 'two.txt').write_text('  Changes:\n    - Second recipe.\n' + shared)
+            return notes
+
+        folded = self.root / 'fold-notes'
+        folded.mkdir()
+        folded_notes = write_pair(folded, published)
+        with self.assertRaisesRegex(ValueError, 'Duplicate changelog entry'):
+            release_metadata.finalize(self.root, '2026-12-07', folded)
+        self.assertEqual((self.root / 'changelog.txt').read_text(), published)
+        self.assertEqual((self.root / 'info.json').read_text(), before_info)
+        self.assertTrue((folded_notes / 'one.txt').is_file())
+        self.assertTrue((folded_notes / 'two.txt').is_file())
+
+        self.bump(next_patch(self.version))
+        prepend = self.root / 'prepend-notes'
+        prepend.mkdir()
+        source_notes = write_pair(prepend, published)
+        local_notes = write_pair(self.root, published)
+        bumped_info = (self.root / 'info.json').read_text()
+        with self.assertRaisesRegex(ValueError, 'Duplicate changelog entry'):
+            release_metadata.finalize(self.root, '2026-12-07', prepend)
+        self.assertEqual((self.root / 'changelog.txt').read_text(), published)
+        self.assertEqual((self.root / 'info.json').read_text(), bumped_info)
+        self.assertTrue((local_notes / 'one.txt').is_file())
+        self.assertTrue((local_notes / 'two.txt').is_file())
+        self.assertTrue((source_notes / 'one.txt').is_file())
 
     def test_explicit_date_overrides_a_prepared_section_without_notes(self):
         published = (self.root / 'changelog.txt').read_text().split(SEPARATOR, 2)[2]
