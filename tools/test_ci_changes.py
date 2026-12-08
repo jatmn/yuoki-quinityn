@@ -328,15 +328,6 @@ class GuideChapterCountTests(unittest.TestCase):
 WIDTH_AND_SIZE_FILTER = re.compile(
     r'\(value\.filename or value\.filenames or value\.stripes\)\s*and\s*\(value\.width or value\.size\)'
 )
-SPRITE_LAYER_MODULE = 'prototypes/sprite_layer.lua'
-GRAPHICS_SPRITE_CALLERS = (
-    'prototypes/production.lua',
-    'prototypes/stomp-a-trons.lua',
-)
-PLAIN_SPRITE_LAYER = re.compile(r'sprite_layer\(value\)')
-DIMENSIONED_SPRITE_LAYER = re.compile(r'sprite_layer\(value,\s*true\)')
-
-
 def reject_width_and_size_sprite_filter(path, text):
     if WIDTH_AND_SIZE_FILTER.search(text):
         raise AssertionError(
@@ -348,39 +339,7 @@ def reject_width_and_size_sprite_filter(path, text):
 
 
 def sprite_layer_contract(root):
-    module = (root / SPRITE_LAYER_MODULE).read_text()
-    reject_width_and_size_sprite_filter(SPRITE_LAYER_MODULE, module)
-    if 'if not (value.filename or value.filenames or value.stripes) then' not in module:
-        raise AssertionError(
-            f'{SPRITE_LAYER_MODULE} must treat filename, filenames, or stripes as a sprite layer '
-            'without requiring width or size (#41, cd7c6f7).'
-        )
-    if 'if require_dimensions and not (value.width or value.size) then' not in module:
-        raise AssertionError(
-            f'{SPRITE_LAYER_MODULE} must apply width or size only when require_dimensions is true. '
-            'Graphics walks call sprite_layer(value) so filename-only layers still count (#41, cd7c6f7).'
-        )
-    expected_plain = {'prototypes/production.lua': 1, 'prototypes/stomp-a-trons.lua': 2}
-    for path in GRAPHICS_SPRITE_CALLERS:
-        text = (root / path).read_text()
-        reject_width_and_size_sprite_filter(path, text)
-        if DIMENSIONED_SPRITE_LAYER.search(text) or len(PLAIN_SPRITE_LAYER.findall(text)) != expected_plain[path]:
-            raise AssertionError(
-                f'{path} must call sprite_layer(value) and must not call sprite_layer(value, true). '
-                'Requiring dimensions leaves filename-only layers untinted (#41, cd7c6f7).'
-            )
-        if 'require("prototypes.sprite_layer")' not in text:
-            raise AssertionError(f'{path} must require prototypes.sprite_layer')
-    enemies = (root / 'prototypes/enemies.lua').read_text()
-    reject_width_and_size_sprite_filter('prototypes/enemies.lua', enemies)
-    if 'require("prototypes.sprite_layer")' not in enemies:
-        raise AssertionError('prototypes/enemies.lua must require prototypes.sprite_layer')
-    if len(DIMENSIONED_SPRITE_LAYER.findall(enemies)) != 1 or PLAIN_SPRITE_LAYER.search(enemies):
-        raise AssertionError(
-            'prototypes/enemies.lua must call sprite_layer(value, true) once. '
-            'That walk meets sounds, which also have a filename. '
-            'Do not copy it into a graphics-only walk (#41, cd7c6f7).'
-        )
+    """Reject the cd7c6f7 width-or-size filter in source; walks prove tint behavior."""
     for path in root.rglob('*.lua'):
         if {'build', '.git'} & set(path.parts):
             continue
@@ -457,20 +416,26 @@ def sprite_walk_program(root, parts):
     checks = []
     if 'cimota' in parts:
         checks.append(textwrap.dedent(f"""\
-            local function expect_cimota(layer, label)
-              tint_visible_sprites(layer)
-              if type(layer.tint) ~= "table" then
+            local function same_tint(got, want, label)
+              if type(got) ~= "table" then
                 error(label .. " {UNTINTED}", 0)
               end
+              for i = 1, 3 do
+                if math.abs((got[i] or 0) - want[i]) > 1e-6 then
+                  error(label .. " used the wrong tint (#41, cd7c6f7).", 0)
+                end
+              end
+            end
+            local function expect_cimota(layer, label)
+              tint_visible_sprites(layer)
+              same_tint(layer.tint, primitive_tint, label)
             end
             expect_cimota({{ filename = "visible-only.png" }}, "Cimota filename layer")
             expect_cimota({{ filenames = {{ "sheet.png" }} }}, "Cimota filenames layer")
             expect_cimota({{ stripes = {{ {{ filename = "stripe.png", width_in_frames = 1, height_in_frames = 1 }} }} }}, "Cimota stripes layer")
             local nested = {{ layers = {{ {{ filename = "nested.png" }} }} }}
             tint_visible_sprites(nested)
-            if type(nested.layers[1].tint) ~= "table" then
-              error("nested Cimota filename layer {UNTINTED}", 0)
-            end
+            same_tint(nested.layers[1].tint, primitive_tint, "nested Cimota filename layer")
             local shadow = {{ filename = "shadow.png", draw_as_shadow = true }}
             tint_visible_sprites(shadow)
             if shadow.tint ~= nil then
@@ -486,16 +451,23 @@ def sprite_walk_program(root, parts):
                 .. "sprite_layer(value, true) because that walk meets sounds, which also have a filename "
                 .. "(#41, cd7c6f7).", 0)
             end
+            local royal = violet_tint()
+            local function expect_violet(got, label)
+              if type(got) ~= "table" then
+                error(label, 0)
+              end
+              for i = 1, 3 do
+                if math.abs((got[i] or 0) - royal[i]) > 1e-6 then
+                  error(label .. " used the wrong violet tint (#41, cd7c6f7).", 0)
+                end
+              end
+            end
             local body = { filename = "body.png", width = 1 }
             tint_visuals(body)
-            if type(body.tint) ~= "table" then
-              error("enemy walk left a dimensioned sprite untinted.", 0)
-            end
+            expect_violet(body.tint, "enemy walk left a dimensioned sprite untinted")
             local particle = { type = "create-particle" }
             tint_visuals(particle)
-            if type(particle.tint) ~= "table" then
-              error("enemy walk stopped tinting create-particle effects.", 0)
-            end
+            expect_violet(particle.tint, "enemy walk stopped tinting create-particle effects")
             """))
     if 'stomp' in parts:
         checks.append(textwrap.dedent(f"""\
