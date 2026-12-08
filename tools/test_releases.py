@@ -1686,6 +1686,20 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(changelog.read_bytes(), expected.encode('utf-8'))
                 self.assertNotIn('date', json.loads(info_path.read_text()))
 
+    def test_local_retry_rejects_padded_populated_date_header(self):
+        changelog = self.root / 'changelog.txt'
+        info_path = self.root / 'info.json'
+        info = json.loads(info_path.read_text())
+        info['date'] = '2026-11-04'
+        info_path.write_text(json.dumps(info, indent=2) + '\n')
+        history = self.older_changelog_sections()
+        text = (SEPARATOR + f'Version: {self.version}\nDate: 2026-11-04 \n  Info:\n'
+                '    - Pending.\n' + history)
+        changelog.write_text(text)
+        with self.assertRaisesRegex(ValueError, 'whitespace'):
+            release_metadata.finalize(self.root)
+        self.assertEqual(changelog.read_text(), text)
+
     def test_local_retry_still_rejects_trailing_whitespace_on_entries(self):
         changelog = self.root / 'changelog.txt'
         info_path = self.root / 'info.json'
@@ -1805,8 +1819,34 @@ class ReleaseTests(unittest.TestCase):
         self.assertTrue(following.startswith('uses: googleapis/release-please-action@'))
         self.assertIn("if: steps.tip.outputs.current == 'true'", following.split('\n', 3)[2])
 
+    def test_date_restamp_requires_a_git_work_tree(self):
+        outside = Path(self.temp.name) / 'no-git'
+        outside.mkdir()
+        shutil.copy2(self.root / 'info.json', outside / 'info.json')
+        shutil.copy2(self.root / 'changelog.txt', outside / 'changelog.txt')
+        (outside / '.github').mkdir()
+        for name in ('version.txt', 'release-please-manifest.json'):
+            shutil.copy2(self.root / '.github' / name, outside / '.github' / name)
+        with self.assertRaisesRegex(ValueError, 'git work tree'):
+            release_metadata.finalize(outside, '2026-12-01')
+
+    def test_stable_validate_rejects_a_newest_section_without_entries(self):
+        changelog = self.root / 'changelog.txt'
+        info_path = self.root / 'info.json'
+        info = json.loads(info_path.read_text())
+        info['date'] = '2026-11-04'
+        info_path.write_text(json.dumps(info, indent=2) + '\n')
+        history = self.older_changelog_sections()
+        changelog.write_text(SEPARATOR + f'Version: {self.version}\nDate: 2026-11-04\n' + history)
+        self.build()
+        with self.assertRaisesRegex(ValueError, 'must contain entries'):
+            validate_package.validate(self.out, tag=self.tag)
+
     def test_workflow_superseded_gate_skips_release_prep(self):
         workflow = (ROOT / '.github/workflows/release.yml').read_text()
+        tip_early = workflow.index('id: tip_early')
+        preflight = workflow.index('name: Check release metadata before creating tags')
+        self.assertLess(tip_early, preflight)
         self.assertIn('Stop when this run is no longer the main tip', workflow)
         self.assertIn('steps.tip_early.outputs.current', workflow)
         self.assertIn('steps.tip.outputs.current', workflow)

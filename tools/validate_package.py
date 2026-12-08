@@ -106,6 +106,7 @@ def validate(output, tag=None):
         raise ValueError('Stable releases must finalize pending player notes before tagging')
     if tag is not None:
         release_metadata.require_stable_dates(info, history)
+        release_metadata.validate_notes(history, info['version'])
     overrides = development_files(info, history, collect_notes(pending))
     if overrides:
         info = json.loads(overrides['info.json'])

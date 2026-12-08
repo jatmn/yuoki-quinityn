@@ -222,11 +222,15 @@ def validate_notes(text, expected):
             if not line:
                 continue
             if _date_line_header(line):
-                # Blank headers (Date:, Date:   ) are cleaned on local retry, not whitespace errors.
                 close_entry()
                 if has_date:
                     raise ValueError('Duplicate changelog date')
                 has_date = True
+                if _date_line_value(line) is None:
+                    # Blank headers (Date:, Date:   ) are cleaned on local retry, not whitespace errors.
+                    continue
+                if '\t' in line or line.rstrip() != line:
+                    raise ValueError('Changelog contains tabs or trailing whitespace')
                 continue
             if '\t' in line or line.rstrip() != line:
                 raise ValueError('Changelog contains tabs or trailing whitespace')
@@ -374,6 +378,27 @@ def _replace_text(path, text):
     try:
         with os.fdopen(descriptor, 'w', encoding='utf-8', newline='\n') as handle:
             handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if path.exists():
+            mode = path.stat().st_mode & 0o777
+        else:
+            umask = os.umask(0)
+            os.umask(umask)
+            mode = 0o666 & ~umask
+        os.chmod(temporary, mode)
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def _replace_bytes(path, data):
+    """Write `data` beside `path`, then replace the file. A failed write leaves the original."""
+    descriptor, temporary = tempfile.mkstemp(prefix=f'.{path.name}.', dir=path.parent)
+    try:
+        with os.fdopen(descriptor, 'wb') as handle:
+            handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
         if path.exists():
@@ -810,10 +835,12 @@ def _assert_date_may_restamp(root, version, *, require_git=True):
         return
     inside = _git(root, 'rev-parse', '--is-inside-work-tree')
     if inside.returncode != 0:
-        if _git_metadata_on_path(root):
+        if require_git or _git_metadata_on_path(root):
             raise ValueError('Could not read this checkout as a git work tree; --date cannot restamp')
         return
     if inside.stdout.strip() != 'true':
+        if require_git:
+            raise ValueError('A local --date restamp must run inside a git work tree')
         return
     tag = _release_tag_name(root, version)
     ref = f'refs/tags/{tag}'
@@ -895,11 +922,11 @@ def finalize(root, day=None, source=None, now=None, layout=None):
         if _copyable_day(stamped):
             write_info_date(root, stamped, layout)
         else:
-            clear_info_date(root, layout)
             head, older = _section_slice(text)
             cleaned = _strip_blank_pending_date(head)
             if cleaned != head:
-                path.write_bytes((cleaned + older).encode('utf-8'))
+                _replace_bytes(path, (cleaned + older).encode('utf-8'))
+            clear_info_date(root, layout)
         clear_fragments(root, layout)
         return
     # PFW already committed the pending section (0.5.1). A --notes-from refresh
