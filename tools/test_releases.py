@@ -1507,13 +1507,12 @@ class ReleaseTests(unittest.TestCase):
         """An old event SHA must not let Release Please rewrite a finalized branch."""
         workflow = (ROOT / '.github/workflows/release.yml').read_text()
         marker = '      - name: Stop when this run is no longer the main tip\n'
-        self.assertEqual(workflow.count(marker), 1)
-        step, following = workflow.split(marker, 1)[1].split('\n      - ', 1)
+        self.assertEqual(workflow.count(marker), 2)
+        _, after_preflight = workflow.split('          git checkout --detach "$main"\n', 1)
+        step, following = after_preflight.split(marker, 1)[1].split('\n      - ', 1)
         script = textwrap.dedent(step.split('        run: |\n', 1)[1])
-        release_marker = '      - uses: googleapis/release-please-action@'
-        release_step = release_marker + following.split(release_marker, 1)[1].split('\n      - name:', 1)[0]
-        self.assertIn('uses: googleapis/release-please-action@', release_step)
-        self.assertIn("if: steps.tip.outputs.current == 'true'", release_step)
+        self.assertTrue(following.startswith('uses: googleapis/release-please-action@'))
+        self.assertIn("if: steps.tip.outputs.current == 'true'", following.split('\n', 3)[2])
         finalize = workflow.split('      - name: Finalize player notes on the verified release branch\n', 1)[1]
         self.assertTrue(finalize.startswith("        if: steps.tip.outputs.current == 'true'\n"))
         self.commit_release_fixture()
@@ -1753,9 +1752,46 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'git is required'):
                     release_metadata.finalize(self.root, '2026-12-01')
 
+    def test_workflow_rechecks_main_tip_after_preflight(self):
+        """Main can advance during preflight, so Release Please must see a fresh tip read."""
+        workflow = (ROOT / '.github/workflows/release.yml').read_text()
+        marker = '      - name: Stop when this run is no longer the main tip\n'
+        self.assertEqual(workflow.count(marker), 2)
+        _, after_preflight = workflow.split('          git checkout --detach "$main"\n', 1)
+        recheck, following = after_preflight.split(marker, 1)[1].split('\n      - ', 1)
+        self.assertIn("if: steps.tip_early.outputs.current == 'true'", recheck)
+        script = textwrap.dedent(recheck.split('        run: |\n', 1)[1])
+        git_dir = self.root / 'bin'
+        git_dir.mkdir()
+        probe = git_dir / 'git'
+        probe.write_text(
+            '#!/bin/sh\n'
+            'if [ "$1" = ls-remote ]; then\n'
+            '  if [ -n "$LS_REMOTE_STATUS" ]; then exit "$LS_REMOTE_STATUS"; fi\n'
+            '  printf "%s\\trefs/heads/main\\n" "$LS_REMOTE_SHA"\n'
+            '  exit 0\n'
+            'fi\n'
+            'exit 0\n')
+        probe.chmod(0o755)
+        output = Path(self.temp.name) / 'tip-output'
+        env = {**os.environ, 'PATH': str(git_dir) + os.pathsep + os.environ['PATH'],
+               'GITHUB_SHA': 'a' * 40, 'LS_REMOTE_STATUS': '', 'LS_REMOTE_SHA': 'a' * 40,
+               'GITHUB_OUTPUT': str(output)}
+        fresh = subprocess.run(['bash', '-e', '-c', script], capture_output=True, text=True, env=env)
+        self.assertEqual(fresh.returncode, 0, fresh.stderr)
+        self.assertIn('current=true', output.read_text())
+        stale = subprocess.run(
+            ['bash', '-e', '-c', script], capture_output=True, text=True,
+            env={**env, 'LS_REMOTE_SHA': 'b' * 40})
+        self.assertEqual(stale.returncode, 0, stale.stderr)
+        self.assertIn('current=false', output.read_text())
+        self.assertTrue(following.startswith('uses: googleapis/release-please-action@'))
+        self.assertIn("if: steps.tip.outputs.current == 'true'", following.split('\n', 3)[2])
+
     def test_workflow_superseded_gate_skips_release_prep(self):
         workflow = (ROOT / '.github/workflows/release.yml').read_text()
         self.assertIn('Stop when this run is no longer the main tip', workflow)
+        self.assertIn('steps.tip_early.outputs.current', workflow)
         self.assertIn('steps.tip.outputs.current', workflow)
         release_marker = '      - uses: googleapis/release-please-action@'
         release_step = release_marker + workflow.split(release_marker, 1)[1].split('\n      - name:', 1)[0]
@@ -1763,7 +1799,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertRegex(
             workflow,
             r'name: Check release metadata before creating tags\n'
-            r'        if: steps\.tip\.outputs\.current == \'true\'',
+            r'        if: steps\.tip_early\.outputs\.current == \'true\'',
         )
         self.assertRegex(
             workflow,

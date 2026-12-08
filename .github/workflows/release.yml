@@ -39,9 +39,9 @@ jobs:
           ref: main
           fetch-depth: 0
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
-      # Check before preflight so a superseded push does not run packaging or Release Please.
+      # Check before preflight so a superseded push does not run expensive packaging.
       - name: Stop when this run is no longer the main tip
-        id: tip
+        id: tip_early
         run: |
           read_main_tip() {
             local output
@@ -59,7 +59,7 @@ jobs:
             echo "current=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Check release metadata before creating tags
-        if: steps.tip.outputs.current == 'true'
+        if: steps.tip_early.outputs.current == 'true'
         id: preflight
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
@@ -94,6 +94,26 @@ jobs:
           python3 tools/package.py --output "$output"
           python3 tools/validate_package.py --output "$output" --tag "$tag"
           git checkout --detach "$main"
+      # Preflight can be slow. Re-read the tip before Release Please mutates branches or tags.
+      - name: Stop when this run is no longer the main tip
+        if: steps.tip_early.outputs.current == 'true'
+        id: tip
+        run: |
+          read_main_tip() {
+            local output
+            if ! output="$(git ls-remote --exit-code origin refs/heads/main)"; then
+              echo "::error::Could not read origin/main (git ls-remote failed)." >&2
+              exit 1
+            fi
+            printf '%s\n' "${output%%$'\t'*}"
+          }
+          main="$(read_main_tip)"
+          if [ "$main" != "$GITHUB_SHA" ]; then
+            echo "::notice::Main advanced from $GITHUB_SHA to $main. A newer workflow run will prepare its notes."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
         id: release
         if: steps.tip.outputs.current == 'true'
