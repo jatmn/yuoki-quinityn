@@ -425,6 +425,17 @@ def _commit_changelog_and_info(path, text, write_info):
         raise
 
 
+def _commit_changelog_bytes_and_info(path, data, write_info):
+    """Replace the changelog bytes, then info.json. Restore the changelog if that second write fails."""
+    original = path.read_bytes()
+    _replace_bytes(path, data)
+    try:
+        write_info()
+    except Exception:
+        _replace_bytes(path, original)
+        raise
+
+
 def _info_indent(text):
     """The indent of the first nested line, or two spaces when the file shows none."""
     for line in text.splitlines():
@@ -925,8 +936,11 @@ def finalize(root, day=None, source=None, now=None, layout=None):
             head, older = _section_slice(text)
             cleaned = _strip_blank_pending_date(head)
             if cleaned != head:
-                _replace_bytes(path, (cleaned + older).encode('utf-8'))
-            clear_info_date(root, layout)
+                _commit_changelog_bytes_and_info(
+                    path, (cleaned + older).encode('utf-8'),
+                    lambda: clear_info_date(root, layout))
+            else:
+                clear_info_date(root, layout)
         clear_fragments(root, layout)
         return
     # PFW already committed the pending section (0.5.1). A --notes-from refresh

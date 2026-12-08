@@ -1686,6 +1686,31 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(changelog.read_bytes(), expected.encode('utf-8'))
                 self.assertNotIn('date', json.loads(info_path.read_text()))
 
+    def test_local_retry_restores_changelog_when_info_clear_fails(self):
+        changelog = self.root / 'changelog.txt'
+        info_path = self.root / 'info.json'
+        info = json.loads(info_path.read_text())
+        info['date'] = '2026-11-04'
+        info_path.write_text(json.dumps(info, indent=2) + '\n')
+        history = self.older_changelog_sections()
+        text = (SEPARATOR + f'Version: {self.version}\nDate:   \n  Info:\n'
+                '    - Pending.\n' + history)
+        changelog.write_bytes(text.encode('utf-8'))
+        before_changelog = changelog.read_bytes()
+        before_info = info_path.read_bytes()
+        real_replace = os.replace
+
+        def fail_info_replace(src, dst):
+            if Path(dst).name == 'info.json':
+                raise OSError('disk full')
+            return real_replace(src, dst)
+
+        with patch.object(release_metadata.os, 'replace', side_effect=fail_info_replace):
+            with self.assertRaises(OSError):
+                release_metadata.finalize(self.root)
+        self.assertEqual(changelog.read_bytes(), before_changelog)
+        self.assertEqual(info_path.read_bytes(), before_info)
+
     def test_local_retry_rejects_padded_populated_date_header(self):
         changelog = self.root / 'changelog.txt'
         info_path = self.root / 'info.json'
