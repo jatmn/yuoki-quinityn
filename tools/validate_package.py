@@ -30,18 +30,34 @@ def validate_changelog(text, version):
     entry = False
     date_seen = False
     entries = set()
+    current_entry = None
     lines = text.splitlines()
+
+    def close_entry():
+        # One logical entry is the bullet plus its continuation lines. Two
+        # entries may share a wrapped continuation without being duplicates.
+        nonlocal current_entry
+        if current_entry is None:
+            return
+        key = (category, tuple(current_entry))
+        if key in entries:
+            raise ValueError('Duplicate changelog entry line')
+        entries.add(key)
+        current_entry = None
+
     for index, line in enumerate(lines):
         if '\t' in line or line != line.rstrip():
             raise ValueError(f'changelog.txt:{index + 1}: tabs or trailing whitespace')
         if not line:
             continue
         if line == '-' * 99:
+            close_entry()
             if index + 1 >= len(lines) or not lines[index + 1].startswith('Version: '):
                 raise ValueError('Changelog separator must immediately precede Version')
             category = None
             entry = date_seen = False
             entries = set()
+            current_entry = None
         elif line.startswith('Version: '):
             if index == 0 or lines[index - 1] != '-' * 99:
                 raise ValueError('Changelog version needs a 99-dash separator')
@@ -52,23 +68,27 @@ def validate_changelog(text, version):
         elif not versions:
             raise ValueError('Changelog content before first version')
         elif line.startswith('Date: '):
+            close_entry()
             if date_seen:
                 raise ValueError('Duplicate changelog date')
             date_seen = True
         elif re.fullmatch(r'  [^ ].*:', line):
+            close_entry()
             category = line[2:-1]
             entry = False
-        elif line.startswith('    - ') or line.startswith('      '):
-            continuation = not line.startswith('    - ')
-            if not category or (continuation and not entry):
+        elif line.startswith('    - '):
+            if not category:
                 raise ValueError('Changelog entry needs a category and continuation needs an entry')
-            key = (category, line[6:])
-            if key in entries:
-                raise ValueError('Duplicate changelog entry line')
-            entries.add(key)
+            close_entry()
+            current_entry = [line]
             entry = True
+        elif line.startswith('      '):
+            if not category or not entry or current_entry is None:
+                raise ValueError('Changelog entry needs a category and continuation needs an entry')
+            current_entry.append(line)
         else:
             raise ValueError(f'changelog.txt:{index + 1}: unrecognized line')
+    close_entry()
     if not versions or versions[0] != version_tuple(version):
         raise ValueError(f'changelog.txt needs a top section for {version}')
 
