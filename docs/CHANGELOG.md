@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.1.5](https://github.com/jatmn/yuoki-quinityn/compare/v0.1.4...v0.1.5) (2026-12-08)
+
+
+### Bug Fixes
+
+* **ci:** port Engines release-metadata backlog fixes ([#101](https://github.com/jatmn/yuoki-quinityn/issues/101)) ([9664977](https://github.com/jatmn/yuoki-quinityn/commit/9664977c865e03a7e9cb30c4b427cf4d1c9c7215))
+* **release:** sync shared note, date, and restamp guards ([#100](https://github.com/jatmn/yuoki-quinityn/issues/100)) ([9440e80](https://github.com/jatmn/yuoki-quinityn/commit/9440e800af58725a87c30957c35af905b6bcc396))
+* **release:** use the merge date and refresh portal listings ([#89](https://github.com/jatmn/yuoki-quinityn/issues/89)) ([60521d6](https://github.com/jatmn/yuoki-quinityn/commit/60521d60124e53d1afccb893429685ff94a359a8))
+
+
+### Tests
+
+* **release:** keep the committed publish date, not created_at ([#96](https://github.com/jatmn/yuoki-quinityn/issues/96)) ([63c5d9f](https://github.com/jatmn/yuoki-quinityn/commit/63c5d9f5d2e30aa647ff1bab43e6141584624d20))
+* **releases:** derive newest changelog date in stable date test ([#102](https://github.com/jatmn/yuoki-quinityn/issues/102)) ([9827bdf](https://github.com/jatmn/yuoki-quinityn/commit/9827bdfc4b99a04bb708431f97c2a044a474ca0f))
+
+
+### CI
+
+* **release:** retire nightly releases ([#93](https://github.com/jatmn/yuoki-quinityn/issues/93)) ([12362fa](https://github.com/jatmn/yuoki-quinityn/commit/12362fa1f16ae570990eb43396526514b262087d))
+* **release:** stamp Pacific refresh date in changelog and info.json ([#97](https://github.com/jatmn/yuoki-quinityn/issues/97)) ([8c87868](https://github.com/jatmn/yuoki-quinityn/commit/8c878685a27df1096fe6783fe861b75f79f6d768))
+* **release:** sync hardened release metadata from Yuoki ([#99](https://github.com/jatmn/yuoki-quinityn/issues/99)) ([c647917](https://github.com/jatmn/yuoki-quinityn/commit/c64791772d93836cb1172ccb6f70ce1896d80e38))
+
 ## [0.1.4](https://github.com/jatmn/yuoki-quinityn/compare/v0.1.3...v0.1.4) (2026-12-06)
 
 
