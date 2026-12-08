@@ -1029,8 +1029,7 @@ class ReleaseTests(unittest.TestCase):
         info_path.write_text(json.dumps(info, indent=2) + '\n')
         self.build()
         validate_package.validate(self.out, tag=self.tag)
-        # A later impossible day is rejected even when the first Date line is valid.
-        with self.assertRaisesRegex(ValueError, 'calendar day'):
+        with self.assertRaisesRegex(ValueError, 'Duplicate changelog date'):
             release_metadata.require_stable_dates(
                 {'name': 'yuoki-quinityn', 'version': self.version, 'date': '2026-12-06'},
                 changelog.read_text().replace(
@@ -1508,12 +1507,12 @@ class ReleaseTests(unittest.TestCase):
         """An old event SHA must not let Release Please rewrite a finalized branch."""
         workflow = (ROOT / '.github/workflows/release.yml').read_text()
         marker = '      - name: Stop when this run is no longer the main tip\n'
-        self.assertEqual(workflow.count(marker), 1)
-        step, following = workflow.split(marker, 1)[1].split('\n      - ', 1)
+        self.assertEqual(workflow.count(marker), 2)
+        _, after_preflight = workflow.split('          git checkout --detach "$main"\n', 1)
+        step, following = after_preflight.split(marker, 1)[1].split('\n      - ', 1)
         script = textwrap.dedent(step.split('        run: |\n', 1)[1])
-        release_step = following.split('\n      - name:', 1)[0]
-        self.assertTrue(release_step.startswith('uses: googleapis/release-please-action@'))
-        self.assertIn("if: steps.tip.outputs.current == 'true'", release_step)
+        self.assertTrue(following.startswith('uses: googleapis/release-please-action@'))
+        self.assertIn("if: steps.tip.outputs.current == 'true'", following.split('\n', 3)[2])
         finalize = workflow.split('      - name: Finalize player notes on the verified release branch\n', 1)[1]
         self.assertTrue(finalize.startswith("        if: steps.tip.outputs.current == 'true'\n"))
         self.commit_release_fixture()
@@ -1593,6 +1592,11 @@ class ReleaseTests(unittest.TestCase):
              '-c', 'commit.gpgSign=false', 'commit', '-qm', 'init'],
             cwd=self.root, check=True)
 
+    def older_changelog_sections(self):
+        text = (self.root / 'changelog.txt').read_text()
+        parts = text.split(SEPARATOR)
+        return SEPARATOR + SEPARATOR.join(parts[2:]) if len(parts) > 2 else ''
+
     def test_date_restamp_refuses_a_released_tag(self):
         changelog = self.root / 'changelog.txt'
         info_path = self.root / 'info.json'
@@ -1662,6 +1666,235 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, f'Release tag yuoki-quinityn-v{self.version} already exists'):
             release_metadata.finalize(self.root, '2031-04-05')
         self.assertEqual(changelog.read_text(), before)
+
+    def test_local_retry_strips_blank_date_preserves_crlf_history(self):
+        changelog = self.root / 'changelog.txt'
+        info_path = self.root / 'info.json'
+        info = json.loads(info_path.read_text())
+        info['date'] = '2026-11-04'
+        info_path.write_text(json.dumps(info, indent=2) + '\n')
+        history = self.older_changelog_sections()
+        crlf_older = history.replace('\n', '\r\n')
+        for date_line in ('Date:\n', 'Date:   \n'):
+            with self.subTest(date_line=date_line):
+                text = (SEPARATOR + f'Version: {self.version}\n{date_line}'
+                        '  Info:\n    - Pending.\n' + crlf_older)
+                expected = (SEPARATOR + f'Version: {self.version}\n  Info:\n'
+                            '    - Pending.\n' + crlf_older)
+                changelog.write_bytes(text.encode('utf-8'))
+                release_metadata.finalize(self.root)
+                self.assertEqual(changelog.read_bytes(), expected.encode('utf-8'))
+                self.assertNotIn('date', json.loads(info_path.read_text()))
+
+    def test_local_retry_restores_changelog_when_info_clear_fails(self):
+        changelog = self.root / 'changelog.txt'
+        info_path = self.root / 'info.json'
+        info = json.loads(info_path.read_text())
+        info['date'] = '2026-11-04'
+        info_path.write_text(json.dumps(info, indent=2) + '\n')
+        history = self.older_changelog_sections()
+        text = (SEPARATOR + f'Version: {self.version}\nDate:   \n  Info:\n'
+                '    - Pending.\n' + history)
+        changelog.write_bytes(text.encode('utf-8'))
+        before_changelog = changelog.read_bytes()
+        before_info = info_path.read_bytes()
+        real_replace = os.replace
+
+        def fail_info_replace(src, dst):
+            if Path(dst).name == 'info.json':
+                raise OSError('disk full')
+            return real_replace(src, dst)
+
+        with patch.object(release_metadata.os, 'replace', side_effect=fail_info_replace):
+            with self.assertRaises(OSError):
+                release_metadata.finalize(self.root)
+        self.assertEqual(changelog.read_bytes(), before_changelog)
+        self.assertEqual(info_path.read_bytes(), before_info)
+
+    def test_local_retry_rejects_padded_populated_date_header(self):
+        changelog = self.root / 'changelog.txt'
+        info_path = self.root / 'info.json'
+        info = json.loads(info_path.read_text())
+        info['date'] = '2026-11-04'
+        info_path.write_text(json.dumps(info, indent=2) + '\n')
+        history = self.older_changelog_sections()
+        text = (SEPARATOR + f'Version: {self.version}\nDate: 2026-11-04 \n  Info:\n'
+                '    - Pending.\n' + history)
+        changelog.write_text(text)
+        with self.assertRaisesRegex(ValueError, 'whitespace'):
+            release_metadata.finalize(self.root)
+        self.assertEqual(changelog.read_text(), text)
+
+    def test_local_retry_still_rejects_trailing_whitespace_on_entries(self):
+        changelog = self.root / 'changelog.txt'
+        info_path = self.root / 'info.json'
+        info = json.loads(info_path.read_text())
+        info['date'] = '2026-11-04'
+        info_path.write_text(json.dumps(info, indent=2) + '\n')
+        history = self.older_changelog_sections()
+        text = (SEPARATOR + f'Version: {self.version}\nDate: 2026-11-04\n  Info:\n'
+                '    - Pending. \n' + history)
+        changelog.write_text(text)
+        with self.assertRaisesRegex(ValueError, 'whitespace'):
+            release_metadata.finalize(self.root)
+        self.assertEqual(changelog.read_text(), text)
+
+    def test_local_retry_rejects_unspaced_date_header(self):
+        changelog = self.root / 'changelog.txt'
+        history = self.older_changelog_sections()
+        text = (SEPARATOR + f'Version: {self.version}\nDate:2026-11-04\n  Info:\n'
+                '    - Kept.\n' + history)
+        changelog.write_text(text)
+        with self.assertRaisesRegex(ValueError, 'Stable release date header must use'):
+            release_metadata.finalize(self.root)
+
+    def test_blank_date_line_counts_as_missing_for_stable_packages(self):
+        history = self.older_changelog_sections()
+        text = (SEPARATOR + f'Version: {self.version}\nDate:   \n  Info:\n    - Kept.\n' + history)
+        with self.assertRaisesRegex(ValueError, 'no date'):
+            release_metadata.require_stable_dates(
+                {'name': 'yuoki-quinityn', 'version': self.version}, text)
+
+    def test_unspaced_duplicate_date_is_rejected(self):
+        history = self.older_changelog_sections()
+        text = (SEPARATOR + f'Version: {self.version}\nDate:2026-11-04\nDate: 2026-12-01\n  Info:\n'
+                '    - Kept.\n' + history)
+        with self.assertRaisesRegex(ValueError, 'Duplicate changelog date'):
+            release_metadata.validate_notes(text, self.version)
+
+    def test_local_retry_rejects_a_newest_section_without_entries(self):
+        changelog = self.root / 'changelog.txt'
+        info_path = self.root / 'info.json'
+        info = json.loads(info_path.read_text())
+        info['date'] = '2026-11-04'
+        info_path.write_text(json.dumps(info, indent=2) + '\n')
+        history = self.older_changelog_sections()
+        changelog.write_text(SEPARATOR + f'Version: {self.version}\nDate: 2026-11-04\n' + history)
+        with self.assertRaisesRegex(ValueError, 'must contain entries'):
+            release_metadata.finalize(self.root)
+
+    def test_nested_root_checks_release_tags(self):
+        changelog = self.root / 'changelog.txt'
+        nested = self.root / 'mod'
+        nested.mkdir()
+        shutil.copy2(changelog, nested / 'changelog.txt')
+        shutil.copy2(self.root / 'info.json', nested / 'info.json')
+        nested_github = nested / '.github'
+        nested_github.mkdir()
+        for name in ('version.txt', 'release-please-manifest.json'):
+            shutil.copy2(self.root / '.github' / name, nested_github / name)
+        self.commit_release_fixture()
+        subprocess.run(['git', '-c', 'tag.gpgSign=false', 'tag', 'v' + self.version],
+                       cwd=self.root, check=True)
+        with self.assertRaisesRegex(ValueError, f'Release tag v{self.version} already exists'):
+            release_metadata.finalize(nested, '2031-04-05')
+
+    def test_release_tag_honors_top_level_include_component_in_tag(self):
+        config = {
+            'include-component-in-tag': True,
+            'packages': {'.': {'component': 'yuoki-quinityn'}},
+        }
+        (self.root / '.github' / 'release-please-config.json').write_text(json.dumps(config) + '\n')
+        from release_metadata import _release_tag_name
+        self.assertEqual(_release_tag_name(self.root, '1.2.3'), 'yuoki-quinityn-v1.2.3')
+
+    def test_date_restamp_requires_git(self):
+        changelog = self.root / 'changelog.txt'
+        history = self.older_changelog_sections()
+        changelog.write_text(
+            SEPARATOR + f'Version: {self.version}\nDate: 2026-11-04\n  Info:\n    - Pending.\n' + history)
+        with patch.dict(os.environ, {'PATH': '/usr/bin:/bin'}):
+            with patch('release_metadata.shutil.which', return_value=None):
+                with self.assertRaisesRegex(ValueError, 'git is required'):
+                    release_metadata.finalize(self.root, '2026-12-01')
+
+    def test_workflow_rechecks_main_tip_after_preflight(self):
+        """Main can advance during preflight, so Release Please must see a fresh tip read."""
+        workflow = (ROOT / '.github/workflows/release.yml').read_text()
+        marker = '      - name: Stop when this run is no longer the main tip\n'
+        self.assertEqual(workflow.count(marker), 2)
+        _, after_preflight = workflow.split('          git checkout --detach "$main"\n', 1)
+        recheck, following = after_preflight.split(marker, 1)[1].split('\n      - ', 1)
+        self.assertIn("if: steps.tip_early.outputs.current == 'true'", recheck)
+        script = textwrap.dedent(recheck.split('        run: |\n', 1)[1])
+        git_dir = self.root / 'bin'
+        git_dir.mkdir()
+        probe = git_dir / 'git'
+        probe.write_text(
+            '#!/bin/sh\n'
+            'if [ "$1" = ls-remote ]; then\n'
+            '  if [ -n "$LS_REMOTE_STATUS" ]; then exit "$LS_REMOTE_STATUS"; fi\n'
+            '  printf "%s\\trefs/heads/main\\n" "$LS_REMOTE_SHA"\n'
+            '  exit 0\n'
+            'fi\n'
+            'exit 0\n')
+        probe.chmod(0o755)
+        output = Path(self.temp.name) / 'tip-output'
+        env = {**os.environ, 'PATH': str(git_dir) + os.pathsep + os.environ['PATH'],
+               'GITHUB_SHA': 'a' * 40, 'LS_REMOTE_STATUS': '', 'LS_REMOTE_SHA': 'a' * 40,
+               'GITHUB_OUTPUT': str(output)}
+        fresh = subprocess.run(['bash', '-e', '-c', script], capture_output=True, text=True, env=env)
+        self.assertEqual(fresh.returncode, 0, fresh.stderr)
+        self.assertIn('current=true', output.read_text())
+        stale = subprocess.run(
+            ['bash', '-e', '-c', script], capture_output=True, text=True,
+            env={**env, 'LS_REMOTE_SHA': 'b' * 40})
+        self.assertEqual(stale.returncode, 0, stale.stderr)
+        self.assertIn('current=false', output.read_text())
+        self.assertTrue(following.startswith('uses: googleapis/release-please-action@'))
+        self.assertIn("if: steps.tip.outputs.current == 'true'", following.split('\n', 3)[2])
+
+    def test_date_restamp_requires_a_git_work_tree(self):
+        outside = Path(self.temp.name) / 'no-git'
+        outside.mkdir()
+        shutil.copy2(self.root / 'info.json', outside / 'info.json')
+        shutil.copy2(self.root / 'changelog.txt', outside / 'changelog.txt')
+        (outside / '.github').mkdir()
+        for name in ('version.txt', 'release-please-manifest.json'):
+            shutil.copy2(self.root / '.github' / name, outside / '.github' / name)
+        with self.assertRaisesRegex(ValueError, 'git work tree'):
+            release_metadata.finalize(outside, '2026-12-01')
+
+    def test_stable_validate_rejects_a_newest_section_without_entries(self):
+        changelog = self.root / 'changelog.txt'
+        info_path = self.root / 'info.json'
+        info = json.loads(info_path.read_text())
+        info['date'] = '2026-11-04'
+        info_path.write_text(json.dumps(info, indent=2) + '\n')
+        history = self.older_changelog_sections()
+        changelog.write_text(SEPARATOR + f'Version: {self.version}\nDate: 2026-11-04\n' + history)
+        self.build()
+        with self.assertRaisesRegex(ValueError, 'must contain entries'):
+            validate_package.validate(self.out, tag=self.tag)
+
+    def test_workflow_superseded_gate_skips_release_prep(self):
+        workflow = (ROOT / '.github/workflows/release.yml').read_text()
+        tip_early = workflow.index('id: tip_early')
+        preflight = workflow.index('name: Check release metadata before creating tags')
+        self.assertLess(tip_early, preflight)
+        self.assertIn('Stop when this run is no longer the main tip', workflow)
+        self.assertIn('steps.tip_early.outputs.current', workflow)
+        self.assertIn('steps.tip.outputs.current', workflow)
+        release_marker = '      - uses: googleapis/release-please-action@'
+        release_step = release_marker + workflow.split(release_marker, 1)[1].split('\n      - name:', 1)[0]
+        self.assertIn("if: steps.tip.outputs.current == 'true'", release_step)
+        self.assertRegex(
+            workflow,
+            r'name: Check release metadata before creating tags\n'
+            r'        if: steps\.tip_early\.outputs\.current == \'true\'',
+        )
+        self.assertRegex(
+            workflow,
+            r'name: Finalize player notes on the verified release branch\n'
+            r'        if: steps\.tip\.outputs\.current == \'true\'',
+        )
+
+
+class FragmentGrammarTests(unittest.TestCase):
+    def test_trailing_empty_category_is_rejected(self):
+        from release_notes import entries
+        with self.assertRaisesRegex(ValueError, 'empty category Changes'):
+            list(entries('  Info:\n    - Kept.\n  Changes:\n', 'trailing.txt'))
 
 
 if __name__ == '__main__':
