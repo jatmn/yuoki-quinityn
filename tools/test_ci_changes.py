@@ -323,35 +323,63 @@ class GuideChapterCountTests(unittest.TestCase):
 
 ARCHIVE_BANNER = 'Archived snapshot, not the current validation run.\n'
 ARCHIVE_LOG = 'docs/test-results.txt'
+ARCHIVE_DOC_MAX_BYTES = 2_000_000
 MARKDOWN_LINK = re.compile(
     r'\[[^\]]*\]\(\s*(<[^<>\s]+>|[^)\s]+)(?:\s+(?:"[^"]*"|\'[^\']*\'|\([^)]*\)))?\s*\)'
 )
+FENCED_CODE_BLOCK = re.compile(r'^(?:```|~~~).*$[\s\S]*?^(?:```|~~~)\s*$', re.MULTILINE)
+INLINE_CODE = re.compile(r'`[^`\n]+`')
+HTML_COMMENT = re.compile(r'<!--[\s\S]*?-->')
+
+
+def strip_non_rendered_markdown(text):
+    text = FENCED_CODE_BLOCK.sub('', text)
+    text = HTML_COMMENT.sub('', text)
+    return INLINE_CODE.sub('', text)
 
 
 def resolve_doc_link(doc, target):
     if target.startswith('<') and target.endswith('>'):
         target = target[1:-1]
-    target = target.split('#', 1)[0]
-    if not target or '://' in target or target.startswith('mailto:'):
+    target = target.split('#', 1)[0].split('?', 1)[0]
+    if not target or '://' in target or target.startswith('mailto:') or target.startswith('//'):
         return None
     combined = PurePosixPath(target) if target.startswith('/') else PurePosixPath(doc).parent / target
     parts = []
     for part in combined.parts:
         if part == '..':
-            if parts:
-                parts.pop()
+            if not parts:
+                return None
+            parts.pop()
         elif part != '.':
             parts.append(part)
     return '/'.join(parts).lstrip('/')
 
 
+def archive_doc_links(doc, text):
+    links = []
+    for paragraph in re.split(r'\n[ \t]*\n', text):
+        prose = strip_non_rendered_markdown(paragraph)
+        for match in MARKDOWN_LINK.finditer(prose):
+            if match.start() > 0 and prose[match.start() - 1] == '!':
+                continue
+            links.append(resolve_doc_link(doc, match.group(1)))
+    return links
+
+
+def read_archive_doc(root, path):
+    doc = root / path
+    if doc.is_symlink():
+        raise AssertionError(f'{path} must be a regular file, not a symlink')
+    data = doc.read_bytes()
+    if len(data) > ARCHIVE_DOC_MAX_BYTES:
+        raise AssertionError(f'{path} exceeds {ARCHIVE_DOC_MAX_BYTES} bytes')
+    return data.decode()
+
+
 def require_archive_link(doc, text):
     # Match inside each paragraph. A "[" above a blank line must not swallow the link below it.
-    links = [
-        resolve_doc_link(doc, match.group(1))
-        for paragraph in re.split(r'\n[ \t]*\n', text)
-        for match in MARKDOWN_LINK.finditer(paragraph)
-    ]
+    links = archive_doc_links(doc, text)
     if ARCHIVE_LOG not in links:
         raise AssertionError(
             f'{doc} must contain a complete inline link to {ARCHIVE_LOG}, including the closing parenthesis. '
@@ -376,9 +404,9 @@ def check_archived_test_log(log, readme, validation):
 
 def archived_test_log(root):
     check_archived_test_log(
-        (root / 'docs/test-results.txt').read_text(),
-        (root / 'docs/README.md').read_text(),
-        (root / 'docs/contributing/validation.md').read_text(),
+        read_archive_doc(root, 'docs/test-results.txt'),
+        read_archive_doc(root, 'docs/README.md'),
+        read_archive_doc(root, 'docs/contributing/validation.md'),
     )
 
 
@@ -418,6 +446,23 @@ class ArchivedTestLogTests(unittest.TestCase):
         check_archived_test_log(ARCHIVE_BANNER, readme, validation)
         readme = 'See the [bracket.\n\n[Engine log](test-results.txt)\n'
         validation = '[Engine log](../test-results.txt)\n'
+        check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = '[Engine log](test-results.txt?plain=1)\n'
+        validation = '[Engine log](../test-results.txt)\n'
+        check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = '[Engine log](//example.com/docs/test-results.txt)\n'
+        validation = '[Engine log](../test-results.txt)\n'
+        with self.assertRaisesRegex(AssertionError, 'docs/test-results.txt'):
+            check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = '[Engine log](../../../../docs/test-results.txt)\n'
+        with self.assertRaisesRegex(AssertionError, 'docs/test-results.txt'):
+            check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = '```\n[Engine log](test-results.txt)\n```\n'
+        validation = '[Engine log](../test-results.txt)\n'
+        with self.assertRaisesRegex(AssertionError, 'docs/test-results.txt'):
+            check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+        readme = 'Use `test-results.txt` and [Engine log](test-results.txt)\n'
+        validation = 'See `../test-results.txt` in [Engine log](../test-results.txt)\n'
         check_archived_test_log(ARCHIVE_BANNER, readme, validation)
 
     def test_dropping_the_archive_banner_fails(self):
