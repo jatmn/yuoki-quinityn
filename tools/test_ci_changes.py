@@ -336,12 +336,16 @@ INLINE_CODE = re.compile(r'`[^`\n]+`')
 HTML_COMMENT = re.compile(r'<!--[\s\S]*?-->')
 
 
-def strip_non_rendered_markdown(text):
-    # Replace stripped spans with spaces so removing comments or code cannot join
-    # "[label]<!-- … -->(dest)" into a fake rendered link.
-    text = FENCED_CODE_BLOCK.sub('\n\n', text)
-    text = HTML_COMMENT.sub(' ', text)
-    return INLINE_CODE.sub(' ', text)
+def non_rendered_spans(text):
+    spans = []
+    for pattern in (FENCED_CODE_BLOCK, INLINE_CODE, HTML_COMMENT):
+        spans.extend(match.span() for match in pattern.finditer(text))
+    return spans
+
+
+def overlaps(span, spans):
+    start, end = span
+    return any(start < masked_end and end > masked_start for masked_start, masked_end in spans)
 
 
 def resolve_doc_link(doc, target):
@@ -365,9 +369,11 @@ def resolve_doc_link(doc, target):
 def archive_doc_links(doc, text):
     links = []
     for paragraph in re.split(r'\n[ \t]*\n', text):
-        prose = strip_non_rendered_markdown(paragraph)
-        for match in MARKDOWN_LINK.finditer(prose):
-            if match.start() > 0 and prose[match.start() - 1] == '!':
+        masked = non_rendered_spans(paragraph)
+        for match in MARKDOWN_LINK.finditer(paragraph):
+            if overlaps(match.span(), masked):
+                continue
+            if match.start() > 0 and paragraph[match.start() - 1] == '!':
                 continue
             links.append(resolve_doc_link(doc, match.group(1)))
     return links
@@ -497,6 +503,12 @@ class ArchivedTestLogTests(unittest.TestCase):
 
     def test_html_comment_between_label_and_destination_is_not_a_link(self):
         readme = '[Engine log]<!-- archive -->(test-results.txt)\n'
+        validation = '[Engine log](../test-results.txt)\n'
+        with self.assertRaisesRegex(AssertionError, 'docs/test-results.txt'):
+            check_archived_test_log(ARCHIVE_BANNER, readme, validation)
+
+    def test_html_comment_inside_destination_cannot_supply_link_title(self):
+        readme = '[Engine log](test-results.txt<!-- archive -->"October 2026 snapshot")\n'
         validation = '[Engine log](../test-results.txt)\n'
         with self.assertRaisesRegex(AssertionError, 'docs/test-results.txt'):
             check_archived_test_log(ARCHIVE_BANNER, readme, validation)
