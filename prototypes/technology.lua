@@ -123,6 +123,9 @@ for i, s in ipairs(stages) do
     {
       type = "technology",
       name = "quinityn-" .. s[1],
+      -- Keep the same tier-specific text as the guide. Factorio strips trailing levels from implicit keys.
+      localised_name = { "technology-name.quinityn-" .. s[1] },
+      localised_description = { "technology-description.quinityn-" .. s[1] },
       icons = icons(s[4]),
       effects = {},
       prerequisites = prerequisites,

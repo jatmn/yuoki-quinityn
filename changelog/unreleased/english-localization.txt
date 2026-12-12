@@ -1,0 +1,3 @@
+  Bugfixes:
+    - Restored the names and descriptions of the powered armor and walker research tiers.
+    - Added missing English names for recipes and barreled fluids and filled in Quinityn item and recipe descriptions.

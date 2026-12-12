@@ -2,8 +2,9 @@
 import json,re,sys
 from pathlib import Path
 D=json.loads(Path(sys.argv[1]).read_text());root=Path(__file__).resolve().parents[1]
+runtime=json.loads(Path(sys.argv[2]).read_text())
 keys={}
-for mod in [root,*[Path(p) for p in sys.argv[2:]]]:
+for mod in [root,*[Path(p) for p in sys.argv[3:]]]:
  for file in (mod/'locale/en').glob('*.cfg'):
   section='';seen=set()
   for line in file.read_text(encoding='utf-8-sig').splitlines():
@@ -16,7 +17,7 @@ for mod in [root,*[Path(p) for p in sys.argv[2:]]]:
 def localized(value,owner):
  if isinstance(value,list):
   if value and isinstance(value[0],str) and re.match(r'^[a-z-]+\.',value[0]):
-   assert value[0] in keys, f'Missing {value[0]} in {owner}'
+   assert keys.get(value[0], '').strip(), f'Missing {value[0]} in {owner}'
   for child in value:localized(child,owner)
  elif isinstance(value,dict):
   for key,child in value.items():
@@ -35,6 +36,15 @@ for kind,group in D.items():
  for name,p in group.items():
   if not ('quinityn' in name):continue
   localized(p,kind+'/'+name)
+  if kind in ('technology','recipe','item','tool'):
+   label,description=runtime['item' if kind=='tool' else kind][name]
+   localized(label,kind+'/'+name)
+   if not p.get('hidden'):localized(description,kind+'/'+name)
+  if kind=='technology':
+   for effect in p.get('effects',[]):
+    if effect['type']=='unlock-recipe':
+     recipe=effect['recipe']
+     localized(runtime['recipe'][recipe][0],name+'/'+recipe)
   if kind in fallback and not p.get('localised_name'):
    assert fallback[kind]+'.'+name in keys, 'Missing implicit name: '+kind+'/'+name
   if kind=='surface-property':assert 'surface-property-unit.'+name in keys
