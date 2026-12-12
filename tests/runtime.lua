@@ -16,7 +16,9 @@ script.on_init(function()
   for _, kind in ipairs({ "technology", "recipe", "item" }) do
     locale[kind] = {}
     for name, prototype in pairs(prototypes[kind]) do
-      locale[kind][name] = { prototype.localised_name, prototype.localised_description }
+      if name:find("quinityn", 1, true) then
+        locale[kind][name] = { prototype.localised_name, prototype.localised_description }
+      end
     end
   end
   helpers.write_file("locale.json", helpers.table_to_json(locale))

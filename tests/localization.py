@@ -40,11 +40,6 @@ for kind,group in D.items():
    label,description=runtime['item' if kind=='tool' else kind][name]
    localized(label,kind+'/'+name)
    if not p.get('hidden'):localized(description,kind+'/'+name)
-  if kind=='technology':
-   for effect in p.get('effects',[]):
-    if effect['type']=='unlock-recipe':
-     recipe=effect['recipe']
-     localized(runtime['recipe'][recipe][0],name+'/'+recipe)
   if kind in fallback and not p.get('localised_name'):
    assert fallback[kind]+'.'+name in keys, 'Missing implicit name: '+kind+'/'+name
   if kind=='surface-property':assert 'surface-property-unit.'+name in keys
