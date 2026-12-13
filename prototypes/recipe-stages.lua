@@ -118,6 +118,23 @@ for _, name in ipairs({
   overrides[name] = "trade"
 end
 local M = {}
+-- Ores and filled barrels use vanilla subgroups, while some logistics and
+-- Engines prototypes use j-prefixed names. Check both names and groups.
+function M.is_yuoki(prototype)
+  local name = prototype.name
+  if
+    name:match("^y[-_]")
+    or name:match("^yi[-_]")
+    or name:match("^ye[-_]")
+    or name:match("^yie[-_]")
+    or name:match("^ypfw[-_]")
+  then
+    return true
+  end
+  local subgroup = data.raw["item-subgroup"][prototype.subgroup or ""]
+  local group = subgroup and subgroup.group or ""
+  return group:match("^yuoki") or group:match("^yi[_e]") or group == "j_yuoki_logistics"
+end
 function M.owned(r)
   -- These are Transport/Mining Drones' depot selectors, even when their products
   -- or inherited subgroups belong to Yuoki or Quinityn. Leave their state and
@@ -132,22 +149,10 @@ function M.owned(r)
       return false
     end
   end
-  local name = r.name
-  if name:match("^quinityn%-") then
+  if r.name:match("^quinityn%-") then
     return false
   end
-  if
-    name:match("^y[-_]")
-    or name:match("^yi[-_]")
-    or name:match("^ye[-_]")
-    or name:match("^yie[-_]")
-    or name:match("^ypfw[-_]")
-  then
-    return true
-  end
-  local subgroup = data.raw["item-subgroup"][r.subgroup or ""]
-  local group = subgroup and subgroup.group or ""
-  if group:match("^yuoki") or group:match("^yi[_e]") or group == "j_yuoki_logistics" then
+  if M.is_yuoki(r) then
     return true
   end
   -- Includes upstream j_* integration recipes and generated fluid barreling recipes.

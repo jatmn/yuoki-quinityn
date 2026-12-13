@@ -9,6 +9,15 @@ data.raw.recipe["j-airfilter_dirty"].emissions_multiplier = 2
 -- washers have only one of each; the chemical plant can run the actual recipe.
 data.raw.recipe["ye_neutralisatzion"].categories = { "chemistry" }
 local stages = require("prototypes.recipe-stages")
+-- Set the platform default on items, since Yuoki recipes also produce vanilla goods.
+for kind in pairs(defines.prototypes.item) do
+  for name, item in pairs(data.raw[kind] or {}) do
+    if name:match("^quinityn%-") or stages.is_yuoki(item) then
+      item.default_import_location = "quinityn"
+    end
+  end
+end
+
 local owned = {}
 local names = {}
 for name, r in pairs(data.raw.recipe) do

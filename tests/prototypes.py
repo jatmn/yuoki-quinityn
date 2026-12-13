@@ -1261,6 +1261,13 @@ authored_alternates={
 }
 vanilla=json.loads(Path(sys.argv[2]).read_text())
 vanilla_recipes=vanilla['recipe']
+# Only Yuoki, Engines and Quinityn add items in this load, including filled barrels.
+for kind,prototypes in D.items():
+ for name,prototype in prototypes.items():
+  if 'stack_size' not in prototype:continue
+  original=vanilla.get(kind,{}).get(name)
+  expected=original.get('default_import_location','nauvis') if original else 'quinityn'
+  assert prototype.get('default_import_location','nauvis')==expected, f'{name} should import from {expected}'
 # Stack size is required for ItemPrototype and its subclasses, such as modules and ammo.
 vanilla_products={('item',name) for prototypes in vanilla.values()
                   for name,prototype in prototypes.items() if 'stack_size' in prototype}
