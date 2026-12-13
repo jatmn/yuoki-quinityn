@@ -8,7 +8,7 @@ The earlier development checks used official Factorio **2.1.21 + Space Age** and
 
 The complete `tools/test.py` suite, including `--transport-drones` (2.1.4),
 passes with official headless **2.1.24 build 87808** and the Yuoki/Engines
-**1.3.1** pins, which are now also the declared minimum versions in
+**1.3.1** pins, which were then the declared minimum versions in
 `info.json`. Before this change, `tools/prepare_dependencies.py` could not prepare
 a fresh checkout: the previous Engines pin `dd13f42` belongs to no branch.
 

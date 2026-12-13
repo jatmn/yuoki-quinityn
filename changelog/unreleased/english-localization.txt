@@ -1,0 +1,7 @@
+  Bugfixes:
+    - Restored the names and descriptions of the powered armor and walker research tiers.
+    - Added missing English descriptions for the primitive Cimota item and Quinityn recipes.
+  Changes:
+    - Quinityn now requires Yuoki Industries 1.3.3 and Engines 1.3.2 or later for their recipe and fluid names.
+    - The green transport tube loader now unlocks with the other green tubes after foundry research.
+    - Added German, Polish, Russian and Simplified Chinese translations.

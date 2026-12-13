@@ -3,8 +3,8 @@
 import argparse, subprocess
 from pathlib import Path
 LOCK={
- 'Yuoki':{'url':'https://github.com/jatmn/Yuoki-Factorio-2.x.git','commit':'2372d6c1e933bd95e4437fa1f3003b9d53b69eea'},
- 'yi_engines':{'url':'https://github.com/jatmn/Yuoki-Engines-Factorio-2.x.git','commit':'3fc8761858e6d8d592ec1978ca51f7a57d44e882'},
+ 'Yuoki':{'url':'https://github.com/jatmn/Yuoki-Factorio-2.x.git','commit':'2234cf1880bbd84be9a51d14c1f0f8b1e313532b'},
+ 'yi_engines':{'url':'https://github.com/jatmn/Yuoki-Engines-Factorio-2.x.git','commit':'7a75da571fa73431f355ca77e5af94e030a1bb7d'},
 }
 def main():
  p=argparse.ArgumentParser();p.add_argument('--directory',type=Path,default=Path('build/dependencies'));a=p.parse_args()

@@ -89,10 +89,12 @@ and [flyash guide](https://github.com/jatmn/yuoki-quinityn/blob/main/docs/guides
 ## Get started
 
 **Playable development preview.** Requires Factorio **2.1.24 or later in 2.1**,
-Space Age, [Yuoki Industries **1.3.2+**](https://mods.factorio.com/mod/Yuoki) and
-[Engines **1.3.1+**](https://mods.factorio.com/mod/yi_engines).
-The recorded test baseline is **2.1.24** with pinned Yuoki 1.3.2 and Engines 1.3.1 sources;
+Space Age, [Yuoki Industries **1.3.3+**](https://mods.factorio.com/mod/Yuoki) and
+[Engines **1.3.2+**](https://mods.factorio.com/mod/yi_engines).
+The recorded test baseline is **2.1.24** with pinned Yuoki 1.3.3 and Engines 1.3.2 sources;
 later versions and other overhauls need separate testing.
+
+Quinityn supports English, German, Polish, Russian and Simplified Chinese.
 
 **Optional: [Milestones](https://mods.factorio.com/mod/Milestones).** Quinityn adds
 a preset addon to Milestones. It tracks Quinityn industrial research data, your

@@ -9,8 +9,8 @@
   "dependencies": [
     "base >= 2.1.24",
     "space-age >= 2.1.24",
-    "Yuoki >= 1.3.2",
-    "yi_engines >= 1.3.1",
+    "Yuoki >= 1.3.3",
+    "yi_engines >= 1.3.2",
     "? Milestones"
   ],
   "space_travel_required": true

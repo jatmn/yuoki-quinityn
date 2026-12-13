@@ -11,6 +11,18 @@ local function offworld_tracked(unit_number)
   return remote.call("yuoki-quinityn", "offworld_crusher_tracked", unit_number) == true
 end
 script.on_init(function()
+  -- Runtime keys can differ from prototype IDs, especially for numbered technologies.
+  local locale = {}
+  for _, kind in ipairs({ "technology", "recipe", "item" }) do
+    locale[kind] = {}
+    for name, prototype in pairs(prototypes[kind]) do
+      if name:find("quinityn", 1, true) then
+        locale[kind][name] = { prototype.localised_name, prototype.localised_description }
+      end
+    end
+  end
+  helpers.write_file("locale.json", helpers.table_to_json(locale))
+
   local force = game.forces.player
   check(not settings.startup["yuoki-start-with-yi-suit"].value, "upstream starting suit cannot bypass visit gate")
   check(not force.technologies["quinityn-arrival"].researched, "arrival locked before landing")

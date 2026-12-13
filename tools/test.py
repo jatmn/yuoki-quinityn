@@ -64,12 +64,12 @@ tutorials={name.removeprefix('quinityn-'):tip['simulation'] for name,tip in tips
 for name in ['trade','prototypes','stomp_a_trons','reachability','bootstrap_budget']:
  args=[str(dump),str(vanilla_dump)] if name=='prototypes' else [str(dump)]
  run(name,[sys.executable,str(ROOT/'tests'/f'{name}.py'),*args],'PASS')
-run('localization',[sys.executable,str(ROOT/'tests/localization.py'),str(dump),
-  str(a.dependencies/'Yuoki'),str(a.dependencies/'yi_engines'),
-  *[str(p) for p in engine_data.iterdir() if p.is_dir()]],'PASS')
 for seed in [1,42,8675309]:
  save=a.output/f'seed-{seed}.zip'
  run(f'generate-{seed}',base+['--create',str(save),'--map-gen-seed',str(seed)],'rich starter deposit: y-res2=')
+run('localization',[sys.executable,str(ROOT/'tests/localization.py'),str(dump),str(dump.with_name('locale.json')),
+  str(a.dependencies/'Yuoki'),str(a.dependencies/'yi_engines'),
+  *[str(p) for p in engine_data.iterdir() if p.is_dir()]],'PASS')
 run('worldgen',[sys.executable,str(ROOT/'tests/worldgen.py'),str(a.output)],'PASS')
 run('runtime',base+['--benchmark',str(a.output/'seed-42.zip'),'--benchmark-ticks','15001','--benchmark-runs','1'],'QUINITYN RUNTIME TESTS PASSED')
 try:
