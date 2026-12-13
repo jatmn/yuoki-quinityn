@@ -1,4 +1,11 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.1.6
+Date: 2026-12-13
+  Features:
+    - Added an optional startup setting to rename Quinityn to Quinlan as a tribute to Dennis E. Taylor's Bobiverse series. It is off by default.
+  Bugfixes:
+    - New space platform requests for Yuoki Industries, Engines and Quinityn items now default to Quinityn. You can still choose another planet.
+---------------------------------------------------------------------------------------------------
 Version: 0.1.5
 Date: 2026-12-12
   Changes:
