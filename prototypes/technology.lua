@@ -20,15 +20,18 @@ discovery.effects = {
   { type = "unlock-space-location", space_location = "quinityn", use_icon_overlay_constant = true },
   { type = "unlock-travel-to-space-platforms", modifier = true },
 }
-discovery.localised_name = { "technology-name.planet-discovery-quinityn" }
-discovery.localised_description = { "technology-description.planet-discovery-quinityn" }
+local planet_name = data.raw.planet.quinityn.localised_name
+discovery.localised_name = { "technology-name.planet-discovery-quinityn", planet_name }
+discovery.localised_description = { "technology-description.planet-discovery-quinityn", planet_name }
 local landing = {
   type = "technology",
   name = "quinityn-arrival",
+  localised_name = { "technology-name.quinityn-arrival", planet_name },
+  localised_description = { "technology-description.quinityn-arrival", planet_name },
   icons = icons("quinityn-salvage"),
   prerequisites = { "planet-discovery-quinityn" },
   effects = {},
-  research_trigger = { type = "scripted", trigger_description = { "quinityn.land-to-unlock" } },
+  research_trigger = { type = "scripted", trigger_description = { "quinityn.land-to-unlock", planet_name } },
   order = "y-a",
   essential = true,
 }
