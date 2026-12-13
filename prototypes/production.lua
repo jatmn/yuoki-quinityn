@@ -100,6 +100,7 @@ separator.localised_name = { "entity-name.quinityn-burner-separator" }
 tint_visible_sprites(separator.graphics_set)
 local separator_item = copy(data.raw.item["y-atomic-constructor"])
 separator_item.name = separator.name
+separator_item.default_import_location = "quinityn"
 separator_item.place_result = separator.name
 separator_item.order = "a0[primitive-cimota]"
 separator_item.localised_name = { "entity-name.quinityn-burner-separator" }
@@ -121,6 +122,7 @@ data:extend({
   {
     type = "tool",
     name = "quinityn-research-data",
+    default_import_location = "quinityn",
     icon = "__yuoki-quinityn__/graphics/icons/quinityn-science.png",
     icon_size = 256,
     subgroup = "science-pack",
@@ -147,6 +149,7 @@ sort.order = data.raw.item["quinityn-salvage"].order
 sort.icons = { { icon = data.raw.item["quinityn-salvage"].icon, icon_size = 256 } }
 sort.main_product = ""
 sort.localised_description = { "recipe-description.quinityn-hand-sort" }
+data.raw.item["quinityn-salvage"].default_import_location = "quinityn"
 recipe("quinityn-iron", { item("y-res1", 3) }, { item("iron-ore", 2) }, nil, 3, no_modules)
 recipe("quinityn-copper", { item("y-res2", 3) }, { item("copper-ore", 2) }, nil, 3, no_modules)
 recipe("quinityn-carbon", { item("y-res2", 2) }, { item("coal", 1) }, nil, 2, no_modules)
@@ -271,6 +274,7 @@ data.raw.recipe["quinityn-hand-sort"].categories = { "hand-crafting", "y-crushin
 
 local foundation_item = copy(data.raw.item.foundation)
 foundation_item.name = "quinityn-foundation"
+foundation_item.default_import_location = "quinityn"
 foundation_item.place_as_tile.result = "quinityn-foundation"
 foundation_item.order = "c[landfill]-h[quinityn]"
 foundation_item.icons = { { icon = foundation_item.icon, icon_size = 64, tint = { 0.65, 0.40, 1 } } }
