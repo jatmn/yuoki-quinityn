@@ -100,6 +100,7 @@ separator.localised_name = { "entity-name.quinityn-burner-separator" }
 tint_visible_sprites(separator.graphics_set)
 local separator_item = copy(data.raw.item["y-atomic-constructor"])
 separator_item.name = separator.name
+separator_item.default_import_location = "quinityn"
 separator_item.place_result = separator.name
 separator_item.order = "a0[primitive-cimota]"
 separator_item.localised_name = { "entity-name.quinityn-burner-separator" }
@@ -121,6 +122,7 @@ data:extend({
   {
     type = "tool",
     name = "quinityn-research-data",
+    default_import_location = "quinityn",
     icon = "__yuoki-quinityn__/graphics/icons/quinityn-science.png",
     icon_size = 256,
     subgroup = "science-pack",

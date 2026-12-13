@@ -216,16 +216,27 @@ try:
      '--benchmark-ticks','22000','--benchmark-runs','1'],'QUINITYN LANDING ROUTE TESTS PASSED',timeout=600)
 finally:
  (harness/'control.lua').write_text('require("__yuoki-quinityn__/tests/runtime")\n')
-# Preserve the upstream heavy-oil conversion opt-out through the new tree.
+# Use the alternate load to check the upstream opt-out and unrelated mod items.
 setting_override=harness/'settings-updates.lua'
+foreign_items=harness/'data.lua'
 try:
+ foreign_items.write_text("""
+data:extend({
+  {type="item", name="y-foreign-test", icon="__base__/graphics/icons/iron-plate.png", stack_size=10, default_import_location="fulgora"},
+  {type="item", name="foreign-group-test", icon="__base__/graphics/icons/iron-plate.png", stack_size=10, subgroup="y-raw-material"},
+})
+""")
  setting_override.write_text('local setting=data.raw["bool-setting"]["yuoki-uc-heavyoil"]; setting.forced_value=false; setting.hidden=true\n')
  run('load-heavy-oil-disabled',base+['--dump-data'],'Factorio initialised')
  disabled=json.loads(dump.read_text())
+ assert disabled['item']['y-foreign-test']['default_import_location']=='fulgora'
+ assert disabled['item']['foreign-group-test'].get('default_import_location','nauvis')=='nauvis'
+ print('PASS unrelated items retain their platform import defaults')
  assert not disabled['recipe']['y-heavyoil2uc']['enabled']
  assert not any(e.get('recipe')=='y-heavyoil2uc' for t in disabled['technology'].values() for e in t.get('effects',[]))
  print('PASS upstream heavy-oil opt-out')
 finally:
+ foreign_items.unlink(missing_ok=True)
  setting_override.unlink(missing_ok=True)
 # Activate Yuoki's real cleanup setting with a detection-only Bob's mod stub.
 # This exercises upstream cleanup/load order, not Bob's adjustment implementation.

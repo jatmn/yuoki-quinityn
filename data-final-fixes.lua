@@ -8,6 +8,39 @@ data.raw.recipe["j-airfilter_dirty"].emissions_multiplier = 2
 -- Neutralization needs two independent fluid inputs and outputs. Yuoki's
 -- washers have only one of each; the chemical plant can run the actual recipe.
 data.raw.recipe["ye_neutralisatzion"].categories = { "chemistry" }
+-- Both dependencies publish their item names in their color tables. Names and
+-- crafting groups alone can also match unrelated items from other mods.
+local yuoki_items = data.raw["mod-data"]["yuoki-item-colors"].data.items
+local engine_items = data.raw["mod-data"]["yi-engines-item-colors"].data.items
+for kind in pairs(defines.prototypes.item) do
+  for name, item in pairs(data.raw[kind] or {}) do
+    if yuoki_items[name] or engine_items[name] then
+      item.default_import_location = "quinityn"
+    end
+  end
+end
+-- Factorio generates filled barrels separately from the upstream items.
+for _, fluid in ipairs({
+  "y-con_water",
+  "y-liquid-uc2",
+  "y-mechanical-force",
+  "y_emulsion",
+  "y_hydrogen",
+  "y_richemulsion",
+  "y_syngas_raw",
+  "ye_blood",
+  "ye_cornoil",
+  "ye_liquid_quantrinum",
+  "ye_slurry",
+  "ye_steam",
+  "yie_refrigerant",
+}) do
+  local barrel = data.raw.item[fluid .. "-barrel"]
+  if barrel then
+    barrel.default_import_location = "quinityn"
+  end
+end
+
 local stages = require("prototypes.recipe-stages")
 local owned = {}
 local names = {}
