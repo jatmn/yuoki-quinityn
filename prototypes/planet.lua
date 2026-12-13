@@ -48,6 +48,8 @@ for _, tr in pairs(land.transitions or {}) do
 end
 local planet = copy(data.raw.planet.nauvis)
 planet.name = "quinityn"
+planet.localised_name = settings.startup["quinityn-rename-to-quinlan"].value and "Quinlan"
+  or { "space-location-name.quinityn" }
 planet.icon = nil
 planet.icons = { { icon = "__space-age__/graphics/icons/fulgora.png", icon_size = 64, tint = { 0.75, 0.4, 1 } } }
 planet.starmap_icon = "__space-age__/graphics/icons/starmap-planet-fulgora.png"
@@ -119,6 +121,7 @@ planet.map_gen_settings = {
 }
 local connection = copy(data.raw["space-connection"]["nauvis-vulcanus"])
 connection.name = "nauvis-quinityn"
+connection.localised_name = { "space-connection-name.nauvis-quinityn", planet.localised_name }
 connection.to = "quinityn"
 connection.length = 15000
 connection.order = "d"

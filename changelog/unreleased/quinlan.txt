@@ -1,0 +1,2 @@
+  Features:
+    - Added an optional startup setting to rename Quinityn to Quinlan as a tribute to Dennis E. Taylor's Bobiverse series. It is off by default.

@@ -39,7 +39,22 @@ dump=a.output/'runtime/script-output/data-raw-dump.json'
 vanilla_dump=dump.with_name('vanilla-data-raw-dump.json')
 run('load-vanilla',engine+['--mod-directory',str(vanilla_mods),'--dump-data'],'Factorio initialised')
 dump.replace(vanilla_dump)
-# Each run starts from defaults; the option-off fixture persists mod-settings.dat.
+# Load the alternate display name before restoring defaults for the full suite.
+setting_override=harness/'settings-updates.lua'
+try:
+ setting_override.write_text('local s=data.raw["bool-setting"]["quinityn-rename-to-quinlan"]\n'
+                             'assert(s.setting_type=="startup" and not s.hidden and s.default_value==false)\n'
+                             's.forced_value=true; s.hidden=true\n')
+ run('load-quinlan',base+['--dump-data'],'Factorio initialised')
+ alternate=json.loads(dump.read_text())
+ assert alternate['planet']['quinityn']['localised_name']=='Quinlan'
+ assert alternate['space-connection']['nauvis-quinityn']['to']=='quinityn'
+ assert alternate['space-connection']['nauvis-quinityn']['localised_name'][1]=='Quinlan'
+ assert alternate['technology']['planet-discovery-quinityn']['localised_name'][1]=='Quinlan'
+ assert alternate['technology']['quinityn-arrival']['localised_name'][1]=='Quinlan'
+ del alternate
+finally:
+ setting_override.unlink(missing_ok=True)
 (mods/'mod-settings.dat').unlink(missing_ok=True)
 run('load',base+['--dump-data','--check-unused-prototype-data'],'Factorio initialised')
 # Factorio silently ignores unknown or superseded prototype fields; reject them in prototypes named quinityn*.
@@ -49,7 +64,10 @@ if unused:print('\n'.join(unused));raise SystemExit('unused Quinityn prototype d
 print('PASS no unused data in quinityn* prototypes')
 # Exercise the callbacks actually attached to the loaded tips, not a parallel
 # list of helper calls. Keep the exported data in the existing test-only mod.
-tips=json.loads(dump.read_text())['tips-and-tricks-item']
+defaults=json.loads(dump.read_text())
+assert defaults['planet']['quinityn']['localised_name']==['space-location-name.quinityn']
+tips=defaults['tips-and-tricks-item']
+del defaults
 biology_stages=['agriculture','packaging','husbandry','genetics','advanced-genetics',
                 'industrial-biology','trade','trade-biology','reputation','mastery',
                 'chemical-science','military-science','production-science','utility-science',

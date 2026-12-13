@@ -44,7 +44,7 @@ function M.arrive(player)
   if tech and not tech.researched then
     force.script_trigger_research(tech.name)
     if planet == "quinityn" then
-      force.print({ "quinityn.arrival-message" })
+      force.print({ "quinityn.arrival-message", surface.planet.prototype.localised_name })
     end
   end
   complete_bridges(force)
