@@ -84,6 +84,7 @@
   "quinityn-advanced-transmission": [
     "ye_buechsenblech",
     "ye_tranport_tube_green",
+    "ye_tranport_tube_green_loader",
     "ye_tranport_tube_green_splitter",
     "ye_tranport_tube_green_underground"
   ],
@@ -236,6 +237,7 @@
     "ye_buechsenblech-recycling",
     "ye_buechsenblech-recycling",
     "ye_tranport_tube_green-recycling",
+    "ye_tranport_tube_green_loader-recycling",
     "ye_tranport_tube_green_splitter-recycling",
     "ye_tranport_tube_green_underground-recycling"
   ],
@@ -385,6 +387,7 @@
     "ye_can_veg-recycling",
     "ye_can_water-recycling",
     "ye_tranport_tube_orange-recycling",
+    "ye_tranport_tube_orange_loader-recycling",
     "ye_tranport_tube_orange_splitter-recycling",
     "ye_tranport_tube_orange_underground-recycling"
   ],
@@ -951,6 +954,7 @@
     "y_gauge_analog",
     "y_mixedfuel2rocketfuel",
     "ye_tranport_tube_orange",
+    "ye_tranport_tube_orange_loader",
     "ye_tranport_tube_orange_splitter",
     "ye_tranport_tube_orange_underground",
     "ye_water2mf"

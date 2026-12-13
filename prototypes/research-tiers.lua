@@ -341,6 +341,7 @@ return {
     recipes = {
       "ye_buechsenblech",
       "ye_tranport_tube_green",
+      "ye_tranport_tube_green_loader",
       "ye_tranport_tube_green_splitter",
       "ye_tranport_tube_green_underground",
     },

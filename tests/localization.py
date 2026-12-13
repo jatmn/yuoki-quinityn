@@ -1,18 +1,32 @@
-"""Resolve explicit and implicit Quinityn locale contracts against installed English dictionaries."""
+"""Check Quinityn translations and resolve runtime references against installed English dictionaries."""
 import json,re,sys
 from pathlib import Path
 D=json.loads(Path(sys.argv[1]).read_text());root=Path(__file__).resolve().parents[1]
 runtime=json.loads(Path(sys.argv[2]).read_text())
-keys={}
-for mod in [root,*[Path(p) for p in sys.argv[3:]]]:
- for file in (mod/'locale/en').glob('*.cfg'):
-  section='';seen=set()
+def dictionary(mod,language):
+ entries={}
+ for file in (mod/'locale'/language).glob('*.cfg'):
+  section=''
   for line in file.read_text(encoding='utf-8-sig').splitlines():
    if line.startswith('['):section=line.strip()[1:-1]
    elif '=' in line and not line.startswith(';'):
     key,value=line.split('=',1);full=section+'.'+key
-    if mod==root:assert full not in seen, 'Duplicate localization: '+full
-    seen.add(full);keys[full]=value
+    if mod==root:
+     assert full not in entries, f'{language}: duplicate {full}'
+     assert value.strip(), f'{language}: empty {full}'
+    entries[full]=value
+ return entries
+
+keys=dictionary(root,'en')
+tokens=re.compile(r'__\d+__|\[[^\]]+\]|\\n')
+for language in ('de','pl','ru','zh-CN'):
+ translated=dictionary(root,language)
+ assert translated.keys()==keys.keys(), (language,translated.keys()^keys.keys())
+ for key,value in translated.items():
+  assert sorted(tokens.findall(value))==sorted(tokens.findall(keys[key])), (language,key)
+print(f'PASS: {len(keys)} Quinityn keys match across en, de, pl, ru and zh-CN, including placeholders and rich text')
+for path in sys.argv[3:]:
+ keys.update(dictionary(Path(path),'en'))
 
 def localized(value,owner):
  if isinstance(value,list):

@@ -501,6 +501,7 @@ local function engine_unlocks()
     ["y_gauge_analog"] = true,
     ["y_mixedfuel2rocketfuel"] = true,
     ["ye_tranport_tube_orange"] = true,
+    ["ye_tranport_tube_orange_loader"] = true,
     ["ye_tranport_tube_orange_splitter"] = true,
     ["ye_tranport_tube_orange_underground"] = true,
     ["ye_water2mf"] = true,
@@ -519,6 +520,7 @@ local function engine_unlocks()
     "y-mf2d",
     "y-mf2e",
     "ye_tranport_tube_green",
+    "ye_tranport_tube_green_loader",
     "ye_tranport_tube_green_splitter",
     "ye_tranport_tube_green_underground",
   }
@@ -648,6 +650,7 @@ local function engine_unlocks()
   for _, name in ipairs({
     "ye_buechsenblech",
     "ye_tranport_tube_green",
+    "ye_tranport_tube_green_loader",
     "ye_tranport_tube_green_splitter",
     "ye_tranport_tube_green_underground",
   }) do

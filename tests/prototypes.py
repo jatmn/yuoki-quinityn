@@ -1017,12 +1017,13 @@ engines_kept={
  'y-1stirling-engine','y-mf1a','y-mf1a1','y-mf1f','y-mftrans-shaft','y-mftrans-shaft-ground',
  'y-mftrans-shaft-ground-red','y-mftrans-shaft-red','y-mfwater','y-mwater-pump','y-sfe',
  'y-waste-condense','y_flowcheck_10','y_gauge_analog','y_mixedfuel2rocketfuel',
- 'ye_tranport_tube_orange','ye_tranport_tube_orange_splitter','ye_tranport_tube_orange_underground','ye_water2mf'}
+ 'ye_tranport_tube_orange','ye_tranport_tube_orange_loader','ye_tranport_tube_orange_splitter','ye_tranport_tube_orange_underground','ye_water2mf'}
 assert direct_unlocks('quinityn-engines')==engines_kept
 advanced_engine_recipes={'y-ffe','y-mf2a','y-mf2b','y-mf2c','y-mf2d','y-mf2e','ye_gasmotor'}
 assert direct_unlocks('quinityn-advanced-engines')==advanced_engine_recipes
 assert quinityn_prerequisites('quinityn-advanced-engines')=={'quinityn-advanced-factories','quinityn-advanced-components'}
-transmission_recipes={'ye_buechsenblech','ye_tranport_tube_green','ye_tranport_tube_green_splitter','ye_tranport_tube_green_underground'}
+transmission_recipes={'ye_buechsenblech','ye_tranport_tube_green','ye_tranport_tube_green_loader',
+                      'ye_tranport_tube_green_splitter','ye_tranport_tube_green_underground'}
 assert direct_unlocks('quinityn-advanced-transmission')==transmission_recipes
 assert quinityn_prerequisites('quinityn-advanced-transmission')=={'quinityn-engines','quinityn-advanced-components'}
 assert 'foundry' in ancestry('quinityn-advanced-transmission') and 'foundry' not in ancestry('quinityn-engines')
@@ -1088,7 +1089,7 @@ s2=steam_ingredient('ye_steam2mf','steam');s3=steam_ingredient('ye_steam3mf','st
 assert s2['amount']==560 and s2.get('minimum_temperature')==500
 assert s3['amount']==800 and s3.get('minimum_temperature')==950
 assert mf_result('ye_steam2mf')['amount']==25 and mf_result('ye_steam3mf')['amount']==75
-for name in ['ye_tranport_tube_green','ye_tranport_tube_green_splitter','ye_tranport_tube_green_underground']:
+for name in transmission_recipes-{'ye_buechsenblech'}:
  assert 'metallurgy' in R[name]['categories']
  assert any(p['name']=='tungsten-plate' for p in R[name]['ingredients'])
 for name in ['y-mftrans-shaft-red','y-mftrans-shaft-ground-red']:

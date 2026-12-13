@@ -18,8 +18,8 @@ not installation prerequisites.
 
 | Dependency | Commit | Purpose |
 | --- | --- | --- |
-| Yuoki 1.3.2 | `2372d6c1e933bd95e4437fa1f3003b9d53b69eea` | Reproducible source tests/builds; includes `yi.lib.recipe.atomics.make_recipe` |
-| yi_engines 1.3.1 | `3fc8761858e6d8d592ec1978ca51f7a57d44e882` | Reproducible source tests/builds |
+| Yuoki 1.3.3 | `2234cf1880bbd84be9a51d14c1f0f8b1e313532b` | Reproducible source tests/builds; includes `yi.lib.recipe.atomics.make_recipe` |
+| yi_engines 1.3.2 | `7a75da571fa73431f355ca77e5af94e030a1bb7d` | Reproducible source tests/builds |
 | Factorio + Space Age | 2.1.24, build 87808 | Official headless Linux archive |
 
 Prepare dependency source checkouts using Python 3 and Git:
@@ -30,7 +30,8 @@ python3 tools/prepare_dependencies.py
 
 The script creates isolated checkouts under `build/dependencies`, verifies their exact revisions, and refuses to overwrite a different or modified checkout. It does not patch source, edit an installed game, or change upstream branches.
 
-Both pins are tagged releases (Yuoki 1.3.2, Engines 1.3.1), which include the
+Both pins are tagged releases that supply the recipe and fluid names used by
+Quinityn's research unlocks. They also include the
 Factorio 2.1.24 compatibility fixes, Yuoki's adjustable-inserter cleanup setting
 and the recipe-less Cimota direction that the primitive Cimota upgrade relies on.
 Yuoki also includes the one-way atomics recipe builder (`make_recipe`) used by
@@ -283,4 +284,8 @@ file-selection and compiler cases, including filenames beginning with `-`.
 - `tests/`: engine-backed contract tests and bootstrap analysis.
 - `docs/lore/research.md`: historical sources, lore and adaptation boundaries.
 
-The addon references installed dependency/Space Age art rather than copying it. Planet/world graphics reuse and tint existing assets. Original salvage and science icons are included under `graphics/icons`; their prompts and references are recorded in [graphics/README.md](../../graphics/README.md). The mod has English localization; other languages can add the same localization keys.
+The addon references installed dependency/Space Age art rather than copying it. Planet/world graphics reuse and tint existing assets. Original salvage and science icons are included under `graphics/icons`; their prompts and references are recorded in [graphics/README.md](../../graphics/README.md).
+
+Keep Quinityn's English, German, Polish, Russian and Simplified Chinese locale
+files in sync. Preserve Factorio placeholders and rich text links in each translation.
+Yuoki and Engines supply the names of their own recipes and fluids.
