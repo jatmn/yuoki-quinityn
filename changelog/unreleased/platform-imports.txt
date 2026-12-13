@@ -1,2 +1,0 @@
-  Bugfixes:
-    - New space platform requests for Yuoki Industries, Engines and Quinityn items now default to Quinityn. You can still choose another planet.
