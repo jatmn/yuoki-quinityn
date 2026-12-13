@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.6](https://github.com/jatmn/yuoki-quinityn/compare/v0.1.5...v0.1.6) (2026-12-13)
+
+
+### Features
+
+* **planet:** add an optional Quinlan name for Quinityn ([#105](https://github.com/jatmn/yuoki-quinityn/issues/105)) ([a092754](https://github.com/jatmn/yuoki-quinityn/commit/a092754e0e1bf6cc7d708f34758e57e99bfc5373))
+
+
+### Bug Fixes
+
+* **logistics:** default Yuoki platform requests to Quinityn ([#104](https://github.com/jatmn/yuoki-quinityn/issues/104)) ([f81bc34](https://github.com/jatmn/yuoki-quinityn/commit/f81bc342f0cf160f5aa2a21311c8229ee323f1a2))
+
 ## [0.1.5](https://github.com/jatmn/yuoki-quinityn/compare/v0.1.4...v0.1.5) (2026-12-13)
 
 
