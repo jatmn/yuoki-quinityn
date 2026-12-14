@@ -48,18 +48,31 @@ local function part(entry)
   return entry.type or "item", entry[1]
 end
 for _, recipe in pairs(data.raw.recipe) do
-  -- Base names the fill recipe after the filled barrel and puts it in this subgroup.
+  -- Base names the fill recipe after the filled barrel, puts it in this subgroup,
+  -- and consumes one empty barrel. Another recipe in the subgroup is not a barrel.
   if recipe.subgroup == "fill-barrel" then
     local fluid_name
     local fluids = 0
+    local item_ingredients = 0
+    local empty_barrels = 0
     for _, ingredient in pairs(recipe.ingredients or {}) do
       local kind, name = part(ingredient)
       if kind == "fluid" then
         fluids = fluids + 1
         fluid_name = name
+      elseif kind == "item" then
+        item_ingredients = item_ingredients + 1
+        if name == "barrel" then
+          empty_barrels = empty_barrels + 1
+        end
       end
     end
-    if fluids == 1 and dependency_fluid(data.raw.fluid[fluid_name]) then
+    if
+      fluids == 1
+      and item_ingredients == 1
+      and empty_barrels == 1
+      and dependency_fluid(data.raw.fluid[fluid_name])
+    then
       local barrel_name
       local items = 0
       for _, result in pairs(recipe.results or {}) do
@@ -69,8 +82,9 @@ for _, recipe in pairs(data.raw.recipe) do
           barrel_name = name
         end
       end
-      local barrel = items == 1 and data.raw.item[barrel_name]
-      if barrel then
+      -- The generated item is named "<fluid>-barrel" and placed in subgroup "barrel".
+      local barrel = items == 1 and barrel_name == fluid_name .. "-barrel" and data.raw.item[barrel_name]
+      if barrel and barrel.subgroup == "barrel" then
         barrel.default_import_location = "quinityn"
       end
     end

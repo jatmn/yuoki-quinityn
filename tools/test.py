@@ -249,6 +249,12 @@ data:extend({
   -- A fluid absent from the old barrel list, owned only by a published Yuoki icon.
   {type="fluid", name="unlisted-yuoki-fluid", icon="__Yuoki__/graphics/icons/liquid_a2.png", subgroup="fluid",
    default_temperature=15, base_color={r=0.3, g=0, b=0.4}, flow_color={r=0.4, g=0, b=0.5}},
+  -- Same subgroup and fluid as a fill recipe, but the result is not a filled barrel.
+  {type="item", name="foreign-fill-output", icon="__base__/graphics/icons/iron-plate.png", stack_size=10,
+   default_import_location="fulgora"},
+  {type="recipe", name="foreign-fill-not-barrel", subgroup="fill-barrel", categories={"crafting-with-fluid"},
+   ingredients={{type="fluid", name="unlisted-yuoki-fluid", amount=50}, {type="item", name="barrel", amount=1}},
+   results={{type="item", name="foreign-fill-output", amount=1}}},
 })
 """)
  foreign_updates.write_text(
@@ -263,6 +269,7 @@ data:extend({
  assert disabled['item']['foreign-group-test'].get('default_import_location','nauvis')=='nauvis'
  assert disabled['item']['y-foreign-fluid-barrel']['default_import_location']=='fulgora'
  assert disabled['item']['unlisted-yuoki-fluid-barrel']['default_import_location']=='quinityn'
+ assert disabled['item']['foreign-fill-output']['default_import_location']=='fulgora'
  assert disabled['item']['water-barrel'].get('default_import_location','nauvis')=='nauvis'
  # Pinned Yuoki 1.3.3 and Engines 1.3.2. A mismatch means review the new barrel
  # before updating this snapshot. Do not copy the names into the mod.
