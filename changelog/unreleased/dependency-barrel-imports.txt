@@ -1,2 +1,2 @@
   Bugfixes:
-    - New space platform requests for barrels of Yuoki Industries and Engines fluids now default to Quinityn, including fluids those mods add later. Barrels of other fluids keep their defaults. You can still choose another planet.
+    - New space platform requests for barrels of Yuoki Industries and Engines fluids now default to Quinityn, including fluids those mods add later. A fluid counts as one of theirs when its icon comes from that mod. Other barrels keep their defaults. You can still choose another planet.
