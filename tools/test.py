@@ -246,7 +246,7 @@ data:extend({
   -- A Yuoki-style name and subgroup must not claim a fluid whose icon is vanilla.
   {type="fluid", name="y-foreign-fluid", icon="__base__/graphics/icons/fluid/water.png", subgroup="y-fluid",
    default_temperature=15, base_color={r=0, g=0.34, b=0.6}, flow_color={r=0.7, g=0.7, b=0.7}},
-  -- A fluid absent from the old barrel list, owned only by a published Yuoki icon.
+  -- Owned only by a published Yuoki icon. The name is not one this mod lists.
   {type="fluid", name="unlisted-yuoki-fluid", icon="__Yuoki__/graphics/icons/liquid_a2.png", subgroup="fluid",
    default_temperature=15, base_color={r=0.3, g=0, b=0.4}, flow_color={r=0.4, g=0, b=0.5}},
   -- Same subgroup and fluid as a fill recipe, but the result is not a filled barrel.
@@ -271,14 +271,9 @@ data:extend({
  assert disabled['item']['unlisted-yuoki-fluid-barrel']['default_import_location']=='quinityn'
  assert disabled['item']['foreign-fill-output']['default_import_location']=='fulgora'
  assert disabled['item']['water-barrel'].get('default_import_location','nauvis')=='nauvis'
- # Pinned Yuoki 1.3.3 and Engines 1.3.2. A mismatch means review the new barrel
- # before updating this snapshot. Do not copy the names into the mod.
- snapshot=['y-con_water-barrel','y-liquid-uc2-barrel','y-mechanical-force-barrel','y_emulsion-barrel','y_hydrogen-barrel',
-  'y_richemulsion-barrel','y_syngas_raw-barrel','ye_blood-barrel','ye_cornoil-barrel','ye_liquid_quantrinum-barrel',
-  'ye_slurry-barrel','ye_steam-barrel','yie_refrigerant-barrel']
- derived=sorted(name for name,item in disabled['item'].items()
-  if name.endswith('-barrel') and item.get('default_import_location')=='quinityn' and name!='unlisted-yuoki-fluid-barrel')
- assert derived==sorted(snapshot), (derived, snapshot)
+ # tests/prototypes.py checks the real load: items Yuoki, Engines and Quinityn
+ # add, including filled barrels, default to quinityn, and vanilla items keep
+ # their planet. Naming those barrels here would be a second dependency list.
  print('PASS unrelated items retain their platform import defaults')
  assert not disabled['recipe']['y-heavyoil2uc']['enabled']
  assert not any(e.get('recipe')=='y-heavyoil2uc' for t in disabled['technology'].values() for e in t.get('effects',[]))
