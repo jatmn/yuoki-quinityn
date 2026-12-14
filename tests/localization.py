@@ -1,5 +1,5 @@
 """Check Quinityn translations and resolve runtime references against installed English dictionaries."""
-import json,re,shutil,sys,tempfile
+import json,re,shutil,subprocess,sys,tempfile
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 PLACEHOLDERS=re.compile(r'__\d+__')
@@ -19,33 +19,63 @@ def cfg_entries(path,strict=True):
    entries[full]=value
  return entries
 
-def check_locale_files(root):
- """Every locale file must match English section keys and __N__ placeholders."""
- english=root/'locale'/'en'
- reference={path.relative_to(english).as_posix():cfg_entries(path) for path in sorted(english.rglob('*.cfg'))}
+def locale_cfgs(directory):
+ """Factorio reads only the *.cfg files directly inside locale/<language>."""
+ if not directory.is_dir():return []
+ return sorted(path for path in directory.glob('*.cfg') if path.is_file())
+
+def tracked_locale_cfgs():
+ """Top-level locale cfg paths this repository tracks. The game never reads nested files."""
+ listed=subprocess.check_output(['git','-C',str(root),'ls-files','-z','--','locale'],text=True)
+ found=[]
+ for name in listed.split('\0'):
+  parts=name.split('/')
+  if len(parts)==3 and parts[0]=='locale' and parts[2].endswith('.cfg'):
+   found.append(name)
+ assert found, 'git tracks no locale cfg files'
+ return found
+
+def check_locale_files(tree):
+ """Every tracked locale file must exist and match English section keys and __N__ placeholders."""
+ required={}
+ for name in tracked_locale_cfgs():
+  lang,file=name.split('/')[1:]
+  required.setdefault(lang,set()).add(file)
+ assert 'en' in required, 'English locale is not tracked'
+ present={}
+ for lang,files in required.items():
+  found=locale_cfgs(tree/'locale'/lang)
+  names={path.name for path in found}
+  missing=sorted(files-names)
+  assert not missing, f'missing tracked locale files: {[f"locale/{lang}/{file}" for file in missing]}'
+  extra=sorted(names-files)
+  assert not extra, f'{lang}: untracked top-level locale files: {extra}'
+  present[lang]={path.name:cfg_entries(path) for path in found if path.name in files}
+ reference=present['en']
  assert reference, 'English locale is empty'
  merged={}
  for entries in reference.values():
-  overlap=merged.keys()&entries.keys()
-  assert not overlap, f'English keys repeated across files: {sorted(overlap)}'
+  overlap=sorted(merged.keys()&entries.keys())
+  assert not overlap, f'English keys repeated across files: {overlap}'
   merged.update(entries)
  languages=[]
- for directory in sorted(path for path in (root/'locale').iterdir() if path.is_dir() and path.name!='en'):
-  languages.append(directory.name)
-  found={path.relative_to(directory).as_posix():cfg_entries(path) for path in sorted(directory.rglob('*.cfg'))}
+ for lang in sorted(present):
+  if lang=='en':continue
+  languages.append(lang)
+  found=present[lang]
   missing=sorted(reference.keys()-found.keys()); extra=sorted(found.keys()-reference.keys())
-  assert not missing and not extra, f'{directory.name}: locale files differ from en. missing {missing} extra {extra}'
+  assert not missing and not extra, f'{lang}: locale files differ from en. missing {missing} extra {extra}'
   for name,entries in found.items():
    expected=reference[name]
    if entries.keys()!=expected.keys():
-    raise AssertionError(f'{directory.name}/{name}: keys differ from en: {sorted(entries.keys()^expected.keys())}')
+    raise AssertionError(f'{lang}/{name}: keys differ from en: {sorted(entries.keys()^expected.keys())}')
    for key,value in entries.items():
     got=sorted(PLACEHOLDERS.findall(value)); want=sorted(PLACEHOLDERS.findall(expected[key]))
     if got!=want:
-     raise AssertionError(f'{directory.name}/{name} {key}: placeholders {got} != {want}')
+     raise AssertionError(f'{lang}/{name} {key}: placeholders {got} != {want}')
     got=sorted(TOKENS.findall(value)); want=sorted(TOKENS.findall(expected[key]))
     if got!=want:
-     raise AssertionError(f'{directory.name}/{name} {key}: rich text or placeholders differ')
+     raise AssertionError(f'{lang}/{name} {key}: rich text or placeholders differ')
  return merged,languages
 
 def prove_canary(root=None):
@@ -97,12 +127,20 @@ def prove_canary(root=None):
    assert 'de/quinityn.cfg' in message and key in message and '__1__' in message, message
    assert 'entity-description.'+bare not in message, message
   else:raise AssertionError('canary did not catch a removed placeholder')
-  print(f'PASS: locale canary rejects a missing {key} key and its __1__ placeholder')
+  tracked=[name for name in tracked_locale_cfgs() if name.split('/')[1]!='en']
+  assert tracked, 'no non-English locale file to delete'
+  victim=tracked[0]
+  (copy/victim).unlink()
+  try:check_locale_files(copy)
+  except AssertionError as error:
+   assert victim in str(error), error
+  else:raise AssertionError('canary did not catch a deleted locale file')
+  print(f'PASS: locale canary rejects a missing {key} key, its __1__ placeholder, and deleted {victim}')
 
 def dictionary(mod,language):
  entries={}
  strict=mod==root
- for file in (mod/'locale'/language).glob('*.cfg'):
+ for file in locale_cfgs(mod/'locale'/language):
   found=cfg_entries(file,strict)
   if strict:
    overlap=sorted(entries.keys()&found.keys())
