@@ -62,30 +62,40 @@ def prove_canary(root=None):
    elif '=' in line and not line.startswith(';') and '__1__' in line.split('=',1)[1]:
     key=section+'.'+line.split('=',1)[0]; break
   assert key, 'English has no __1__ placeholder to use as a canary'
-  bare=key.split('.',1)[1]
+  section_name,bare=key.split('.',1)
   german=copy/'locale'/'de'/'quinityn.cfg'
-  original=german.read_text(encoding='utf-8')
-  removed=[line for line in original.splitlines() if not line.startswith(bare+'=')]
-  assert len(removed)<len(original.splitlines()), key
+  original=german.read_text(encoding='utf-8').splitlines()
+  def edit_key(lines, edit):
+   """Change only section_name.bare. The same bare key in another section stays."""
+   current=''
+   changed=False
+   out=[]
+   for line in lines:
+    if line.startswith('['):current=line.strip()[1:-1]
+    if not changed and current==section_name and line.startswith(bare+'='):
+     changed=True
+     edited=edit(line)
+     if edited is not None:out.append(edited)
+    else:out.append(line)
+   assert changed, key
+   return out
+  removed=edit_key(original, lambda line: None)
+  assert len(removed)==len(original)-1, key
   german.write_text('\n'.join(removed)+'\n',encoding='utf-8')
   try:check_locale_files(copy)
   except AssertionError as error:
    message=str(error)
-   assert 'de/quinityn.cfg' in message and key in message, message
+   assert 'de/quinityn.cfg' in message and f"['{key}']" in message, message
   else:raise AssertionError('canary did not catch a removed key')
-  stripped=[]
-  changed=False
-  for line in original.splitlines():
-   if not changed and line.startswith(bare+'='):
-    assert '__1__' in line
-    line=line.replace('__1__','',1); changed=True
-   stripped.append(line)
-  assert changed
-  german.write_text('\n'.join(stripped)+'\n',encoding='utf-8')
+  def strip_placeholder(line):
+   assert '__1__' in line
+   return line.replace('__1__','',1)
+  german.write_text('\n'.join(edit_key(original, strip_placeholder))+'\n',encoding='utf-8')
   try:check_locale_files(copy)
   except AssertionError as error:
    message=str(error)
    assert 'de/quinityn.cfg' in message and key in message and '__1__' in message, message
+   assert 'entity-description.'+bare not in message, message
   else:raise AssertionError('canary did not catch a removed placeholder')
   print(f'PASS: locale canary rejects a missing {key} key and its __1__ placeholder')
 
