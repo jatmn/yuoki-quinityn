@@ -5,15 +5,17 @@ root=Path(__file__).resolve().parents[1]
 PLACEHOLDERS=re.compile(r'__\d+__')
 TOKENS=re.compile(r'__\d+__|\[[^\]]+\]|\\n')
 
-def cfg_entries(path):
+def cfg_entries(path,strict=True):
+ """Parse one cfg file. strict is Quinityn's own locales; dependency dicts may repeat or be blank."""
  entries={}
  section=''
  for line in path.read_text(encoding='utf-8-sig').splitlines():
   if line.startswith('['):section=line.strip()[1:-1]
   elif '=' in line and not line.startswith(';'):
    key,value=line.split('=',1);full=section+'.'+key
-   assert full not in entries, f'{path}: duplicate {full}'
-   assert value.strip(), f'{path}: empty {full}'
+   if strict:
+    assert full not in entries, f'{path}: duplicate {full}'
+    assert value.strip(), f'{path}: empty {full}'
    entries[full]=value
  return entries
 
@@ -53,24 +55,28 @@ def prove_canary(root=None):
   copy=Path(directory)
   shutil.copytree(root/'locale',copy/'locale')
   check_locale_files(copy)
+  section=''
   key=None
   for line in (copy/'locale'/'en'/'quinityn.cfg').read_text(encoding='utf-8').splitlines():
-   if '=' in line and not line.startswith(';') and not line.startswith('[') and '__1__' in line.split('=',1)[1]:
-    key=line.split('=',1)[0]; break
+   if line.startswith('['):section=line.strip()[1:-1]
+   elif '=' in line and not line.startswith(';') and '__1__' in line.split('=',1)[1]:
+    key=section+'.'+line.split('=',1)[0]; break
   assert key, 'English has no __1__ placeholder to use as a canary'
+  bare=key.split('.',1)[1]
   german=copy/'locale'/'de'/'quinityn.cfg'
   original=german.read_text(encoding='utf-8')
-  removed=[line for line in original.splitlines() if not line.startswith(key+'=')]
+  removed=[line for line in original.splitlines() if not line.startswith(bare+'=')]
   assert len(removed)<len(original.splitlines()), key
   german.write_text('\n'.join(removed)+'\n',encoding='utf-8')
   try:check_locale_files(copy)
   except AssertionError as error:
-   assert key in str(error), error
+   message=str(error)
+   assert 'de/quinityn.cfg' in message and key in message, message
   else:raise AssertionError('canary did not catch a removed key')
   stripped=[]
   changed=False
   for line in original.splitlines():
-   if not changed and line.startswith(key+'='):
+   if not changed and line.startswith(bare+'='):
     assert '__1__' in line
     line=line.replace('__1__','',1); changed=True
    stripped.append(line)
@@ -79,22 +85,19 @@ def prove_canary(root=None):
   try:check_locale_files(copy)
   except AssertionError as error:
    message=str(error)
-   assert key in message and '__1__' in message, message
+   assert 'de/quinityn.cfg' in message and key in message and '__1__' in message, message
   else:raise AssertionError('canary did not catch a removed placeholder')
- print(f'PASS: locale canary rejects a missing {key} key and its __1__ placeholder')
+  print(f'PASS: locale canary rejects a missing {key} key and its __1__ placeholder')
 
 def dictionary(mod,language):
  entries={}
+ strict=mod==root
  for file in (mod/'locale'/language).glob('*.cfg'):
-  section=''
-  for line in file.read_text(encoding='utf-8-sig').splitlines():
-   if line.startswith('['):section=line.strip()[1:-1]
-   elif '=' in line and not line.startswith(';'):
-    key,value=line.split('=',1);full=section+'.'+key
-    if mod==root:
-     assert full not in entries, f'{language}: duplicate {full}'
-     assert value.strip(), f'{language}: empty {full}'
-    entries[full]=value
+  found=cfg_entries(file,strict)
+  if strict:
+   overlap=sorted(entries.keys()&found.keys())
+   assert not overlap, f'{language}: duplicate {overlap}'
+  entries.update(found)
  return entries
 
 def main(argv):

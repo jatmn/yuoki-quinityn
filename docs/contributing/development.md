@@ -265,9 +265,10 @@ recipe correctness, graphics rendering or gameplay.
 Python CI runs `python3 tests/localization.py` and
 `python3 tests/localization.py --canary`. Every locale file must match the
 English section keys and `__N__` placeholders, and the canary must fail after
-a key or placeholder is removed. The same job runs `python3 tools/test_ci_changes.py`, a standard-library CI
-regression suite. It checks surface isolation and the real Git-to-router path
-with 3,500 documentation files followed by a Lua change, plus cross-surface
+a key or placeholder is removed. The same job runs
+`python3 tools/test_ci_changes.py`, a standard-library CI regression suite.
+It checks surface isolation and the real Git-to-router path with 3,500
+documentation files followed by a Lua change, plus cross-surface
 renames, deletions, unusual filenames and an invalid comparison revision.
 It also proves that an edited router cannot disable its own checks, that
 configuration-only PRs select every Lua file, and that the file-selection step
