@@ -1,5 +1,5 @@
 """Check Quinityn translations and resolve runtime references against installed English dictionaries."""
-import json,re,shutil,subprocess,sys,tempfile
+import json,os,re,shutil,subprocess,sys,tempfile
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 PLACEHOLDERS=re.compile(r'__\d+__')
@@ -24,21 +24,48 @@ def locale_cfgs(directory):
  if not directory.is_dir():return []
  return sorted(path for path in directory.glob('*.cfg') if path.is_file())
 
-def tracked_locale_cfgs():
- """Top-level locale cfg paths this repository tracks. The game never reads nested files."""
- listed=subprocess.check_output(['git','-C',str(root),'ls-files','-z','--','locale'],text=True)
+def locale_paths(listed):
+ """Keep locale/<language>/*.cfg. Factorio does not load nested cfg files."""
  found=[]
  for name in listed.split('\0'):
   parts=name.split('/')
   if len(parts)==3 and parts[0]=='locale' and parts[2].endswith('.cfg'):
    found.append(name)
+ return found
+
+def git_locale_paths(repo, rev=None):
+ """Top-level locale cfg paths in the index, or in rev when that commit is given."""
+ if rev:
+  cmd=['git','-C',str(repo),'ls-tree','-r','-z','--name-only',rev,'--','locale']
+ else:
+  cmd=['git','-C',str(repo),'ls-files','-z','--','locale']
+ return locale_paths(subprocess.check_output(cmd,text=True))
+
+def base_revision(repo):
+ """PR base when it is fetched; otherwise origin/main or main. None if this repo has no base."""
+ explicit=os.environ.get('LOCALE_BASE','').strip()
+ candidates=[]
+ if explicit and set(explicit)!={'0'}:candidates.append(explicit)
+ candidates.extend(('origin/main','main'))
+ for rev in candidates:
+  if subprocess.run(['git','-C',str(repo),'rev-parse','--verify','--quiet',rev+'^{commit}'],stdout=subprocess.DEVNULL).returncode==0:
+   return rev
+ return None
+
+def tracked_locale_cfgs(repo=None):
+ """Locale cfg paths the index or the base revision still publishes."""
+ repo=repo or root
+ found=set(git_locale_paths(repo))
+ base=base_revision(repo)
+ if base:found.update(git_locale_paths(repo,base))
+ found=sorted(found)
  assert found, 'git tracks no locale cfg files'
  return found
 
-def check_locale_files(tree):
+def check_locale_files(tree, repo=None):
  """Every tracked locale file must exist and match English section keys and __N__ placeholders."""
  required={}
- for name in tracked_locale_cfgs():
+ for name in tracked_locale_cfgs(repo):
   lang,file=name.split('/')[1:]
   required.setdefault(lang,set()).add(file)
  assert 'en' in required, 'English locale is not tracked'
@@ -85,15 +112,20 @@ def prove_canary(root=None):
   copy=Path(directory)
   shutil.copytree(root/'locale',copy/'locale')
   check_locale_files(copy)
+  tracked=[name for name in tracked_locale_cfgs() if name.split('/')[1]!='en' and (copy/name).is_file()]
+  assert tracked, 'no non-English locale file to edit'
+  cfg_rel=tracked[0]
+  lang,filename=cfg_rel.split('/')[1:]
+  label=lang+'/'+filename
   section=''
   key=None
-  for line in (copy/'locale'/'en'/'quinityn.cfg').read_text(encoding='utf-8').splitlines():
+  for line in (copy/'locale'/'en'/filename).read_text(encoding='utf-8').splitlines():
    if line.startswith('['):section=line.strip()[1:-1]
    elif '=' in line and not line.startswith(';') and '__1__' in line.split('=',1)[1]:
     key=section+'.'+line.split('=',1)[0]; break
   assert key, 'English has no __1__ placeholder to use as a canary'
   section_name,bare=key.split('.',1)
-  german=copy/'locale'/'de'/'quinityn.cfg'
+  german=copy/cfg_rel
   original=german.read_text(encoding='utf-8').splitlines()
   def edit_key(lines, edit):
    """Change only section_name.bare. The same bare key in another section stays."""
@@ -115,7 +147,7 @@ def prove_canary(root=None):
   try:check_locale_files(copy)
   except AssertionError as error:
    message=str(error)
-   assert 'de/quinityn.cfg' in message and f"['{key}']" in message, message
+   assert label in message and f"['{key}']" in message, message
   else:raise AssertionError('canary did not catch a removed key')
   def strip_placeholder(line):
    assert '__1__' in line
@@ -124,18 +156,39 @@ def prove_canary(root=None):
   try:check_locale_files(copy)
   except AssertionError as error:
    message=str(error)
-   assert 'de/quinityn.cfg' in message and key in message and '__1__' in message, message
+   assert label in message and key in message and '__1__' in message, message
    assert 'entity-description.'+bare not in message, message
   else:raise AssertionError('canary did not catch a removed placeholder')
-  tracked=[name for name in tracked_locale_cfgs() if name.split('/')[1]!='en']
-  assert tracked, 'no non-English locale file to delete'
-  victim=tracked[0]
+  victim=cfg_rel
   (copy/victim).unlink()
   try:check_locale_files(copy)
   except AssertionError as error:
    assert victim in str(error), error
   else:raise AssertionError('canary did not catch a deleted locale file')
-  print(f'PASS: locale canary rejects a missing {key} key, its __1__ placeholder, and deleted {victim}')
+  committed=prove_committed_deletion(root/'locale')
+  print(f'PASS: locale canary rejects a missing {key} key, its __1__ placeholder, deleted {victim}, and committed deletion of {committed}')
+
+def git_canary(repo,*args):
+ subprocess.check_call(['git','-C',str(repo),'-c','user.email=locale-canary@example.com','-c','user.name=Locale canary',*args])
+
+def prove_committed_deletion(locale):
+ """A cfg removed in a commit still fails when the base revision tracks it."""
+ with tempfile.TemporaryDirectory(prefix='quinityn-locale-git-') as directory:
+  repo=Path(directory)
+  subprocess.check_call(['git','init','-q','-b','main',str(repo)])
+  shutil.copytree(locale,repo/'locale')
+  git_canary(repo,'add','locale')
+  git_canary(repo,'commit','-q','-m','base locales')
+  victim=next(name for name in git_locale_paths(repo,'main') if name.split('/')[1]!='en')
+  git_canary(repo,'checkout','-q','-b','drop')
+  (repo/victim).unlink()
+  git_canary(repo,'add','-A')
+  git_canary(repo,'commit','-q','-m','drop locale file')
+  try:check_locale_files(repo,repo)
+  except AssertionError as error:
+   assert victim in str(error), error
+  else:raise AssertionError('canary did not catch a committed locale deletion')
+  return victim
 
 def dictionary(mod,language):
  entries={}
