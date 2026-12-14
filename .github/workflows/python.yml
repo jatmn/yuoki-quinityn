@@ -41,6 +41,10 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install --no-install-recommends -y lua5.2
+      - name: Check locale keys and placeholders
+        run: |
+          python3 tests/localization.py
+          python3 tests/localization.py --canary
       - name: Test CI change routing
         run: python3 tools/test_ci_changes.py
       - name: Test Pullfrog owner authorization

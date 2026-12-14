@@ -15,6 +15,10 @@ def classify(paths):
             '.luacheckrc', '.stylua.toml', '.github/workflows/lua.yml'
         }:
             checks['lua'] = True
+        # Locale parity is a Python check. A translation-only edit must still fail
+        # when a section, key or __N__ placeholder drifts from English.
+        if path.startswith('locale/') and path.endswith('.cfg'):
+            checks['python'] = True
         if path.endswith('.py') or path in {
             '.ruff.toml', '.github/workflows/python.yml',
             # These two sentences quote assert len(tips)==N. A docs-only edit
