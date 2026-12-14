@@ -262,9 +262,14 @@ attached to its validation workflow run for seven days. The Release workflow
 handles stable publication. These checks do not prove game API usage,
 recipe correctness, graphics rendering or gameplay.
 
-Python CI also runs `python3 tools/test_ci_changes.py`, a standard-library CI
-regression suite. It checks surface isolation and the real Git-to-router path
-with 3,500 documentation files followed by a Lua change, plus cross-surface
+Python CI runs `python3 tests/localization.py` and
+`python3 tests/localization.py --canary`. Every locale file must match the
+English section keys and `__N__` placeholders, and the canary must fail after
+a key, a placeholder, or a locale file is removed from the tree or in a
+commit. The same job runs
+`python3 tools/test_ci_changes.py`, a standard-library CI regression suite.
+It checks surface isolation and the real Git-to-router path with 3,500
+documentation files followed by a Lua change, plus cross-surface
 renames, deletions, unusual filenames and an invalid comparison revision.
 It also proves that an edited router cannot disable its own checks, that
 configuration-only PRs select every Lua file, and that the file-selection step
@@ -288,4 +293,7 @@ The addon references installed dependency/Space Age art rather than copying it. 
 
 Keep Quinityn's English, German, Polish, Russian and Simplified Chinese locale
 files in sync. Preserve Factorio placeholders and rich text links in each translation.
+`tests/localization.py` enforces the same sections, keys and `__N__`
+placeholders for every top-level locale cfg in the index or on the base
+revision, and fails if one of those files is removed.
 Yuoki and Engines supply the names of their own recipes and fluids.

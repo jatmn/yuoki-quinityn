@@ -13,6 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Check Python syntax without executing game tests
         run: |
@@ -41,6 +42,14 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install --no-install-recommends -y lua5.2
+      - name: Check locale keys and placeholders
+        env:
+          # A locale file deleted in this PR is gone from the index. The base
+          # commit still lists it, so the checker can require it.
+          LOCALE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          python3 tests/localization.py
+          python3 tests/localization.py --canary
       - name: Test CI change routing
         run: python3 tools/test_ci_changes.py
       - name: Test Pullfrog owner authorization
