@@ -264,7 +264,8 @@ data:extend({
  assert disabled['item']['y-foreign-fluid-barrel']['default_import_location']=='fulgora'
  assert disabled['item']['unlisted-yuoki-fluid-barrel']['default_import_location']=='quinityn'
  assert disabled['item']['water-barrel'].get('default_import_location','nauvis')=='nauvis'
- # Pinned Yuoki 1.3.3 and Engines 1.3.2. Derived in data-final-fixes.lua; do not copy this into the mod.
+ # Pinned Yuoki 1.3.3 and Engines 1.3.2. A mismatch means review the new barrel
+ # before updating this snapshot. Do not copy the names into the mod.
  snapshot=['y-con_water-barrel','y-liquid-uc2-barrel','y-mechanical-force-barrel','y_emulsion-barrel','y_hydrogen-barrel',
   'y_richemulsion-barrel','y_syngas_raw-barrel','ye_blood-barrel','ye_cornoil-barrel','ye_liquid_quantrinum-barrel',
   'ye_slurry-barrel','ye_steam-barrel','yie_refrigerant-barrel']
