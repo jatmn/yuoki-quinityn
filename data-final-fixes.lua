@@ -19,25 +19,61 @@ for kind in pairs(defines.prototypes.item) do
     end
   end
 end
--- Factorio generates filled barrels separately from the upstream items.
-for _, fluid in ipairs({
-  "y-con_water",
-  "y-liquid-uc2",
-  "y-mechanical-force",
-  "y_emulsion",
-  "y_hydrogen",
-  "y_richemulsion",
-  "y_syngas_raw",
-  "ye_blood",
-  "ye_cornoil",
-  "ye_liquid_quantrinum",
-  "ye_slurry",
-  "ye_steam",
-  "yie_refrigerant",
-}) do
-  local barrel = data.raw.item[fluid .. "-barrel"]
-  if barrel then
-    barrel.default_import_location = "quinityn"
+-- Filled barrels are generated after those item tables, so the tables do not name
+-- them. The tables themselves are built from icon paths (each dependency's
+-- tools/item_colors.py). A fluid belongs to Yuoki or Engines when one of its
+-- icon layers is served from that mod. Name prefixes and crafting groups are
+-- not ownership: another mod can use either without publishing the fluid.
+local function dependency_icon(icon)
+  return type(icon) == "string" and (icon:sub(1, 10) == "__Yuoki__/" or icon:sub(1, 15) == "__yi_engines__/")
+end
+local function dependency_fluid(fluid)
+  if not fluid then
+    return false
+  end
+  if dependency_icon(fluid.icon) then
+    return true
+  end
+  for _, layer in pairs(fluid.icons or {}) do
+    if dependency_icon(layer.icon) then
+      return true
+    end
+  end
+  return false
+end
+local function part(entry)
+  if entry.name then
+    return entry.type or "item", entry.name
+  end
+  return entry.type or "item", entry[1]
+end
+for _, recipe in pairs(data.raw.recipe) do
+  -- Base names the fill recipe after the filled barrel and puts it in this subgroup.
+  if recipe.subgroup == "fill-barrel" then
+    local fluid_name
+    local fluids = 0
+    for _, ingredient in pairs(recipe.ingredients or {}) do
+      local kind, name = part(ingredient)
+      if kind == "fluid" then
+        fluids = fluids + 1
+        fluid_name = name
+      end
+    end
+    if fluids == 1 and dependency_fluid(data.raw.fluid[fluid_name]) then
+      local barrel_name
+      local items = 0
+      for _, result in pairs(recipe.results or {}) do
+        local kind, name = part(result)
+        if kind == "item" then
+          items = items + 1
+          barrel_name = name
+        end
+      end
+      local barrel = items == 1 and data.raw.item[barrel_name]
+      if barrel then
+        barrel.default_import_location = "quinityn"
+      end
+    end
   end
 end
 
