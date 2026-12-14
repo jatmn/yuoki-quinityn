@@ -237,24 +237,50 @@ finally:
 # Use the alternate load to check the upstream opt-out and unrelated mod items.
 setting_override=harness/'settings-updates.lua'
 foreign_items=harness/'data.lua'
+foreign_updates=harness/'data-updates.lua'
 try:
  foreign_items.write_text("""
 data:extend({
   {type="item", name="y-foreign-test", icon="__base__/graphics/icons/iron-plate.png", stack_size=10, default_import_location="fulgora"},
   {type="item", name="foreign-group-test", icon="__base__/graphics/icons/iron-plate.png", stack_size=10, subgroup="y-raw-material"},
+  -- A Yuoki-style name and subgroup must not claim a fluid whose icon is vanilla.
+  {type="fluid", name="y-foreign-fluid", icon="__base__/graphics/icons/fluid/water.png", subgroup="y-fluid",
+   default_temperature=15, base_color={r=0, g=0.34, b=0.6}, flow_color={r=0.7, g=0.7, b=0.7}},
+  -- Owned only by a published Yuoki icon. The name is not one this mod lists.
+  {type="fluid", name="unlisted-yuoki-fluid", icon="__Yuoki__/graphics/icons/liquid_a2.png", subgroup="fluid",
+   default_temperature=15, base_color={r=0.3, g=0, b=0.4}, flow_color={r=0.4, g=0, b=0.5}},
+  -- Same subgroup and fluid as a fill recipe, but the result is not a filled barrel.
+  {type="item", name="foreign-fill-output", icon="__base__/graphics/icons/iron-plate.png", stack_size=10,
+   default_import_location="fulgora"},
+  {type="recipe", name="foreign-fill-not-barrel", subgroup="fill-barrel", categories={"crafting-with-fluid"},
+   ingredients={{type="fluid", name="unlisted-yuoki-fluid", amount=50}, {type="item", name="barrel", amount=1}},
+   results={{type="item", name="foreign-fill-output", amount=1}}},
 })
 """)
+ foreign_updates.write_text(
+  'for _, name in ipairs({"y-foreign-fluid-barrel", "unlisted-yuoki-fluid-barrel"}) do\n'
+  '  local barrel = assert(data.raw.item[name], name)\n'
+  '  barrel.default_import_location = "fulgora"\n'
+  'end\n')
  setting_override.write_text('local setting=data.raw["bool-setting"]["yuoki-uc-heavyoil"]; setting.forced_value=false; setting.hidden=true\n')
  run('load-heavy-oil-disabled',base+['--dump-data'],'Factorio initialised')
  disabled=json.loads(dump.read_text())
  assert disabled['item']['y-foreign-test']['default_import_location']=='fulgora'
  assert disabled['item']['foreign-group-test'].get('default_import_location','nauvis')=='nauvis'
+ assert disabled['item']['y-foreign-fluid-barrel']['default_import_location']=='fulgora'
+ assert disabled['item']['unlisted-yuoki-fluid-barrel']['default_import_location']=='quinityn'
+ assert disabled['item']['foreign-fill-output']['default_import_location']=='fulgora'
+ assert disabled['item']['water-barrel'].get('default_import_location','nauvis')=='nauvis'
+ # tests/prototypes.py checks the real load: items Yuoki, Engines and Quinityn
+ # add, including filled barrels, default to quinityn, and vanilla items keep
+ # their planet. Naming those barrels here would be a second dependency list.
  print('PASS unrelated items retain their platform import defaults')
  assert not disabled['recipe']['y-heavyoil2uc']['enabled']
  assert not any(e.get('recipe')=='y-heavyoil2uc' for t in disabled['technology'].values() for e in t.get('effects',[]))
  print('PASS upstream heavy-oil opt-out')
 finally:
  foreign_items.unlink(missing_ok=True)
+ foreign_updates.unlink(missing_ok=True)
  setting_override.unlink(missing_ok=True)
 # Activate Yuoki's real cleanup setting with a detection-only Bob's mod stub.
 # This exercises upstream cleanup/load order, not Bob's adjustment implementation.
