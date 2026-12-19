@@ -64,6 +64,22 @@ function M.research(event)
   end
   complete_bridges(event.research.force)
 end
+-- A multiplayer server can apply the migration before anyone connects.
+function M.notify_route_change(player)
+  local pending = storage.quinityn_route_notices
+  if not pending or not pending[player.index] then
+    return
+  end
+  pending[player.index] = nil
+  local tech = player.force.technologies
+  if
+    tech["planet-discovery-quinityn"].researched
+    and not tech["planet-discovery-vulcanus"].researched
+    and not tech["planet-discovery-fulgora"].researched
+  then
+    player.print({ "quinityn.route-change", game.planets.quinityn.prototype.localised_name })
+  end
+end
 function M.reconcile()
   -- New and existing saves: ensure no formerly enabled Yuoki recipe leaks through.
   for _, force in pairs(game.forces) do
@@ -119,6 +135,9 @@ function M.reconcile()
     complete_bridges(force)
   end
   for _, player in pairs(game.players) do
+    if player.connected then
+      M.notify_route_change(player)
+    end
     M.arrive(player)
   end
 end
