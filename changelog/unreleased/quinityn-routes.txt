@@ -1,0 +1,3 @@
+  Changes:
+    - WARNING! The direct route between Nauvis and Quinityn has closed. Quinityn now lies southwest of the sun. Fly via Vulcanus (32,000 km) or Fulgora (35,000 km).
+      On upgrade, platforms on the old route keep their progress via a discovered planet. If neither is discovered, those platforms return to Nauvis. Discover Vulcanus or Fulgora to restore travel.

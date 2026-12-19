@@ -46,7 +46,14 @@ save/reload and follow native force research when forces merge.
 
 ## Arrive, then establish industry
 
-Discovery is researched through the normal Space Age route. The connection runs from Nauvis to Quinityn. Discovery or remote viewing alone does not unlock Yuoki; a character must physically arrive. The unlock belongs to the force, so teammates share it. The initial spawn remains unchanged.
+Quinityn lies southwest of the sun. There is no direct route from Nauvis.
+Discover Quinityn and at least one of its neighbors. The flight to Quinityn
+is **32,000 km from Vulcanus** or **35,000 km from Fulgora**. You can pass
+through either planet's orbit without landing there.
+
+Discovery or remote viewing alone does not unlock Yuoki. A character must
+land on Quinityn. The unlock belongs to the force, so teammates share it.
+The initial spawn remains unchanged.
 
 If a character changes to an undiscovered force while already on Quinityn, finishing discovery completes that force's survey without another landing. The same physical-character checks apply; remote viewing and characterless controllers do not count.
 

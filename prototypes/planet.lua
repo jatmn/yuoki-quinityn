@@ -54,8 +54,8 @@ planet.icon = nil
 planet.icons = { { icon = "__space-age__/graphics/icons/fulgora.png", icon_size = 64, tint = { 0.75, 0.4, 1 } } }
 planet.starmap_icon = "__space-age__/graphics/icons/starmap-planet-fulgora.png"
 planet.starmap_icon_size = 512
-planet.distance = 23
-planet.orientation = 0.18
+planet.distance = 19
+planet.orientation = 0.577
 planet.order = "d[quinityn]"
 planet.subgroup = "planets"
 planet.map_seed_offset = 420151201
@@ -119,20 +119,26 @@ planet.map_gen_settings = {
     },
   },
 }
-local connection = copy(data.raw["space-connection"]["nauvis-vulcanus"])
-connection.name = "nauvis-quinityn"
-connection.localised_name = { "space-connection-name.nauvis-quinityn", planet.localised_name }
-connection.to = "quinityn"
-connection.length = 15000
-connection.order = "d"
--- Space Age derives default route icons from each planet's `icon`, which this
--- planet replaces with tinted `icons`. Keep the same generated route layers.
-local nauvis = data.raw.planet.nauvis
-connection.icons = {
-  { icon = "__space-age__/graphics/icons/planet-route.png" },
-  { icon = nauvis.icon, icon_size = nauvis.icon_size or 64, scale = 0.333, shift = { -6, -6 } },
-  { icon = "__space-age__/graphics/icons/fulgora.png", icon_size = 64, scale = 0.333, shift = { 6, 6 } },
-}
+local function connection_from(origin, length)
+  local connection = copy(data.raw["space-connection"]["nauvis-vulcanus"])
+  connection.name = origin.name .. "-quinityn"
+  connection.localised_name = { "space-connection-name." .. connection.name, planet.localised_name }
+  connection.from = origin.name
+  connection.to = planet.name
+  connection.length = length
+  connection.order = "d[quinityn]-" .. origin.name
+  -- Space Age cannot generate route icons from layered planet icons. Keep
+  -- Quinityn's tint so the two ends of the Fulgora route are distinct.
+  local destination = copy(planet.icons[1])
+  destination.scale = 0.333
+  destination.shift = { 6, 6 }
+  connection.icons = {
+    { icon = "__space-age__/graphics/icons/planet-route.png" },
+    { icon = origin.icon, icon_size = origin.icon_size or 64, scale = 0.333, shift = { -6, -6 } },
+    destination,
+  }
+  return connection
+end
 data:extend({
   { type = "surface-property", name = "quinityn-industry", default_value = 0 },
   {
@@ -273,7 +279,8 @@ data:extend({
   sea,
   land,
   planet,
-  connection,
+  connection_from(data.raw.planet.vulcanus, 32000),
+  connection_from(data.raw.planet.fulgora, 35000),
 })
 -- Suppress native large starter patches on this surface only; finite hand-placed
 -- deposits contain 125k–150k units per ore. Distant deposits remain configurable.

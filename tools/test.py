@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run official engine loading, prototype/dependency checks and native runtime fixtures."""
-import argparse,json,subprocess,sys
+import argparse,json,math,subprocess,sys,tempfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 p=argparse.ArgumentParser();p.add_argument('--factorio',type=Path,required=True);p.add_argument('--dependencies',type=Path,required=True);p.add_argument('--output',type=Path,default=ROOT/'build/test');p.add_argument('--transport-drones',type=Path)
@@ -39,6 +39,19 @@ dump=a.output/'runtime/script-output/data-raw-dump.json'
 vanilla_dump=dump.with_name('vanilla-data-raw-dump.json')
 run('load-vanilla',engine+['--mod-directory',str(vanilla_mods),'--dump-data'],'Factorio initialised')
 dump.replace(vanilla_dump)
+def check_quinityn_routes(data):
+ planet=data['planet']['quinityn']
+ # The target on the space map is about nine units west and seventeen south of the sun.
+ angle=math.tau*planet['orientation']
+ position=(planet['distance']*math.sin(angle),-planet['distance']*math.cos(angle))
+ assert math.dist(position,(-9,17))<1,position
+ routes=[r for r in data['space-connection'].values() if 'quinityn' in (r['from'],r['to'])]
+ trips=sorted((r['from'],r['to'],r['length']) for r in routes)
+ assert trips==[('fulgora','quinityn',35000),('vulcanus','quinityn',32000)],trips
+ for route in routes:
+  assert route['localised_name']==['space-connection-name.'+route['name'],planet['localised_name']]
+  assert route['icons'][1]['icon']==data['planet'][route['from']]['icon']
+
 # Load the alternate display name before restoring defaults for the full suite.
 setting_override=harness/'settings-updates.lua'
 try:
@@ -48,8 +61,7 @@ try:
  run('load-quinlan',base+['--dump-data'],'Factorio initialised')
  alternate=json.loads(dump.read_text())
  assert alternate['planet']['quinityn']['localised_name']=='Quinlan'
- assert alternate['space-connection']['nauvis-quinityn']['to']=='quinityn'
- assert alternate['space-connection']['nauvis-quinityn']['localised_name'][1]=='Quinlan'
+ check_quinityn_routes(alternate)
  assert alternate['technology']['planet-discovery-quinityn']['localised_name'][1]=='Quinlan'
  assert alternate['technology']['quinityn-arrival']['localised_name'][1]=='Quinlan'
  del alternate
@@ -66,6 +78,7 @@ print('PASS no unused data in quinityn* prototypes')
 # list of helper calls. Keep the exported data in the existing test-only mod.
 defaults=json.loads(dump.read_text())
 assert defaults['planet']['quinityn']['localised_name']==['space-location-name.quinityn']
+check_quinityn_routes(defaults)
 tips=defaults['tips-and-tricks-item']
 del defaults
 biology_stages=['agriculture','packaging','husbandry','genetics','advanced-genetics',
@@ -90,6 +103,33 @@ run('localization',[sys.executable,str(ROOT/'tests/localization.py'),str(dump),s
   *[str(p) for p in engine_data.iterdir() if p.is_dir()]],'PASS')
 run('worldgen',[sys.executable,str(ROOT/'tests/worldgen.py'),str(a.output)],'PASS')
 run('runtime',base+['--benchmark',str(a.output/'seed-42.zip'),'--benchmark-ticks','15001','--benchmark-runs','1'],'QUINITYN RUNTIME TESTS PASSED')
+# Create the old connection before Factorio records the new migrations as applied.
+try:
+ (harness/'control.lua').write_text('require("__yuoki-quinityn__/tests/route_migration")\n')
+ save=a.output/'route-migration.zip'
+ with tempfile.TemporaryDirectory(dir=a.output) as tmp:
+  old=Path(tmp)
+  for name in ['Yuoki','yi_engines','quinityn-tests']:
+   (old/name).symlink_to(mods/name,target_is_directory=True)
+  enable_mods(old,official_mods+['Yuoki','yi_engines','yuoki-quinityn','quinityn-tests'])
+  addon=old/'yuoki-quinityn'
+  addon.mkdir()
+  for source in ROOT.iterdir():
+   if source.name not in {'migrations','build','.git'}:
+    (addon/source.name).symlink_to(source,target_is_directory=source.is_dir())
+  (harness/'data-final-fixes.lua').write_text("""
+local routes = data.raw["space-connection"]
+local old = routes["vulcanus-quinityn"]
+routes["vulcanus-quinityn"], routes["fulgora-quinityn"] = nil, nil
+old.name, old.from, old.length = "nauvis-quinityn", "nauvis", 15000
+data:extend({old})
+""")
+  run('route-migration-create',engine+['--mod-directory',str(old),'--create',str(save)],'ROUTE MIGRATION SETUP')
+ (harness/'data-final-fixes.lua').unlink()
+ run('route-migration-reload',base+['--benchmark',str(save),'--benchmark-ticks','1','--benchmark-runs','1'],'ROUTE MIGRATION PASSED')
+finally:
+ (harness/'data-final-fixes.lua').unlink(missing_ok=True)
+ (harness/'control.lua').write_text('require("__yuoki-quinityn__/tests/runtime")\n')
 try:
  (harness/'control.lua').write_text('require("__yuoki-quinityn__/tests/cimota")\n')
  run('cimota-create',base+['--create',str(a.output/'cimota.zip')],'QUINITYN CIMOTA SETUP PASSED')

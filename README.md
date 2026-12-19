@@ -73,8 +73,9 @@ belong to this add-on's telling of Quinityn.
 
 ## Land. Salvage. Rebuild. Launch.
 
-1. **Discover Quinityn and travel from Nauvis.** Physically land to complete the
-   field survey and open its industrial progression.
+1. **Reach Quinityn via Vulcanus or Fulgora.** Discover Quinityn and at least
+   one of those planets. Land on Quinityn to complete the field survey and
+   open its industrial progression.
 2. **Make the first machines count.** Sort salvage, process N4 and F7, and build
    a primitive burner Cimota for the water your first power plant needs.
 3. **Recover the planet's knowledge.** Mine an ash-coated rock to reveal science,
