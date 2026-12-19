@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.1.7](https://github.com/jatmn/yuoki-quinityn/compare/v0.1.6...v0.1.7) (2026-12-19)
+
+
+### Features
+
+* **planet:** move Quinityn southwest and reroute space travel ([#110](https://github.com/jatmn/yuoki-quinityn/issues/110)) ([54fc398](https://github.com/jatmn/yuoki-quinityn/commit/54fc398edc1aa294b8742482c03115a163cd1814))
+
+
+### Bug Fixes
+
+* **logistics:** default dependency fluid barrels to Quinityn ([#108](https://github.com/jatmn/yuoki-quinityn/issues/108)) ([1d2179b](https://github.com/jatmn/yuoki-quinityn/commit/1d2179b662716028c01e8cbdf557b71f0697e6dc))
+
+
+### Tests
+
+* **locale:** require matching keys and placeholders ([#107](https://github.com/jatmn/yuoki-quinityn/issues/107)) ([ff0c4f1](https://github.com/jatmn/yuoki-quinityn/commit/ff0c4f156eafa2a2cc8f831c44011c4f4eaeeca5))
+
 ## [0.1.6](https://github.com/jatmn/yuoki-quinityn/compare/v0.1.5...v0.1.6) (2026-12-13)
 
 
