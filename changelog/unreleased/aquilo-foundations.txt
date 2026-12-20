@@ -1,2 +1,0 @@
-  Bugfixes:
-    - Fixed Durotal foundations so they can cover Aquilo's ammoniacal ocean and brash ice.
