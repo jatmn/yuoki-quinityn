@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.8](https://github.com/jatmn/yuoki-quinityn/compare/v0.1.7...v0.1.8) (2026-12-20)
+
+
+### Bug Fixes
+
+* **terrain:** allow Durotal foundations on Aquilo ([#111](https://github.com/jatmn/yuoki-quinityn/issues/111)) ([4542f21](https://github.com/jatmn/yuoki-quinityn/commit/4542f21c2a5f6d4323922cfaf048b6a3f19a4243))
+
 ## [0.1.7](https://github.com/jatmn/yuoki-quinityn/compare/v0.1.6...v0.1.7) (2026-12-19)
 
 
