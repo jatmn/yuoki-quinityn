@@ -181,8 +181,10 @@ for name, planet in pairs(data.raw.planet) do
     end
   end
 end
--- Match all normal foundation destinations, then add the unicomp sea exclusively.
+-- Normal foundations omit Aquilo's ocean and brash ice. Only Durotal can cover unicomp.
 local foundation = data.raw.item["quinityn-foundation"]
 foundation.place_as_tile = table.deepcopy(data.raw.item.foundation.place_as_tile)
 foundation.place_as_tile.result = "quinityn-foundation"
-table.insert(foundation.place_as_tile.tile_condition, "quinityn-unicomp-sea")
+for _, tile in ipairs({ "quinityn-unicomp-sea", "ammoniacal-ocean", "ammoniacal-ocean-2", "brash-ice" }) do
+  table.insert(foundation.place_as_tile.tile_condition, tile)
+end

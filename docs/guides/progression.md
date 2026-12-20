@@ -439,7 +439,7 @@ In a Yuoki form press **on Quinityn**:
 - 10 stone bricks
 - Result: **4 Durotal foundations**, in 8 seconds
 
-This is a separate item and tile. Its placement destinations inherit the normal foundation list, plus unicomp, so it can be exported anywhere normal foundations work. Its frozen variant thaws back to the Durotal version, and mining returns the corresponding item. It does not change the vanilla foundation recipe or unlock Aquilo's other technology.
+You can export Durotal foundations anywhere normal foundations work. On Aquilo, place them directly on the ammoniacal ocean or brash ice in place of ice platforms. Frozen Durotal foundations thaw back into Durotal foundations, and mining returns the Durotal item. This does not change the vanilla foundation recipe or unlock Aquilo's other technology.
 
 ## Local oil and rockets
 

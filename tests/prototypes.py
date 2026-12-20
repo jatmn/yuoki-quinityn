@@ -7,7 +7,8 @@ assert tiles['quinityn-unicomp-sea']['fluid']=='y-liquid-uc2'
 assert tiles['quinityn-unicomp-sea']['destroys_dropped_items']
 assert tiles['quinityn-unicomp-sea']['default_cover_tile']=='quinityn-foundation'
 normal=set(I['foundation']['place_as_tile']['tile_condition']);alt=set(I['quinityn-foundation']['place_as_tile']['tile_condition'])
-assert normal<=alt and alt-normal=={'quinityn-unicomp-sea'}
+aquilo=set(I['ice-platform']['place_as_tile']['tile_condition'])
+assert normal<=alt and alt-normal==aquilo|{'quinityn-unicomp-sea'}
 for name,item in I.items():
  if name!='quinityn-foundation':assert 'quinityn-unicomp-sea' not in item.get('place_as_tile',{}).get('tile_condition',[]),name
 assert tiles['quinityn-foundation']['minable']['result']=='quinityn-foundation'
